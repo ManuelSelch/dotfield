@@ -1,18 +1,17 @@
-# Minimal match recording
+# Minimal match export
 
-- Revision: 1. Status: in review; no approval yet.
-- Goal: collect ordinary mobile matches for offline agent analysis, without a dashboard.
-- Proposed recording/export contract: [CONTRACT.md](CONTRACT.md). Not current-system documentation.
-- Existing green/cream battlefield, player/enemy colors and navigation retained. Mockup board approximates the current canvas; it is not playable.
-- Compact recording status + 44px stop/share actions below the map. Stop requires confirmation and leaves gameplay running.
-- Export sheet: match/coverage status, optional note and editable game-time anchor. Export while running does not stop recording.
-- Result seals recording; stopped/interrupted state remains exportable. Home/Restart guard against silent loss.
-- Responsive single column for mobile/desktop. Existing pause, result, Home and Restart journeys must remain in production.
-- Proposed new journeys: automatic local recording, export snapshot, stop, note, recoverable storage failure, pending-log navigation guard. Navigation guard is a behavior change requiring approval.
-- Review URLs: `?state=recording|export|stopped|victory|defeat|error`.
-- Simulated: static game clock/board, storage error and results. Pause changes overlay only. Discard/navigation is simulated.
-- Export downloads an explicitly labeled UI fixture, not real telemetry or a complete schema example. Native sharing/AirDrop, persistence, real recording and recovery are not implemented.
-- No network calls, automatic upload, replay, analytics or production changes.
-- Review: narrow/wide layout, stop confirmation, export note, terminal/partial states and navigation guard.
-- Agentation: desktop bottom-right toolbar; annotate elements, copy Markdown batch and paste into chat.
-- Outstanding approval: contract/lifecycle defaults, controls revision 1. Actual iPhone share/download behavior and performance need production/device checks.
+- Revision: 2. Status: in review; no implementation approval yet.
+- Goal: automatic local event logging for mobile matches, one share/export button, no dashboard.
+- Contract: [CONTRACT.md](CONTRACT.md). Proposed behavior, not current-system documentation.
+- User direction: event-only logging; no manual record/start/stop buttons.
+- One 44px share action beside existing navigation below the map. No recording strip or routine status indicator.
+- Export sheet: match/coverage status, optional note and editable game-time anchor. Export leaves automatic logging and gameplay running.
+- Result seals the log; interrupted coverage remains exportable with a warning.
+- Existing green/cream visual language and pause/result/Home/Restart journeys retained; responsive single column.
+- Proposed navigation guard before replacing a pending log: Export, Discard or Cancel. Still requires approval.
+- Review URLs: `?state=recording|export|victory|defeat|error`.
+- Simulated: static board/clock, pause overlay, storage error, results and navigation. Export downloads a labeled fixture, not real telemetry.
+- Native sharing, persistence/recovery and real logging are not implemented. No network calls, automatic upload, replay, periodic snapshots or production changes.
+- Review: share placement, optional note, results/error state and pending-log guard.
+- Agentation: desktop bottom-right toolbar; annotate, copy Markdown batch and paste into chat.
+- Outstanding approval: revision 2 contract and UI. Real-device export behavior/performance remain unverified.

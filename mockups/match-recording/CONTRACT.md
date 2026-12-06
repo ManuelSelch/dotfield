@@ -1,69 +1,57 @@
-# Match recording/export contract (proposed v1)
+# Event log/export contract (proposed v1)
 
-- Status: proposal for approval, not implemented. UI: [design](DESIGN.md).
-- Scope: ordinary real matches only; never forecasts, map previews or mockup battles. No replay or analytics dashboard.
+- Status: revision 2 proposal, not implemented. UI: [design](DESIGN.md).
+- Automatic local event logging for ordinary matches; one share/export control. No start/stop controls, periodic state samples, final-state snapshot, replay or dashboard.
 
-## File envelope
+## Export file
 
-- One UTF-8 JSON object, `format: "dotfield.match"`, `schemaVersion: 1`.
-- `matchId`: random local ID; `gameVersion`: build version + commit identifier; `exportedAt`: UTC ISO time.
-- `initial`: exact generated map in logical coordinates, stable city/faction IDs, opening units/roles/features, home IDs, terrain, rivers/bridges, Relay, resolved rules, setup settings and AI configuration/controller identity. Store the generated map, not just its seed.
-- `coverage`: start/end game time, status (`recording | stopped | finished | interrupted`), completeness, gaps and stop reason. Incomplete recordings are never labeled full matches.
-- `events`: ordered event stream; `samples`: ordered snapshots; `notes`: user observations with game time and text.
-- `result`: known status, reason, winner ID or null, and result time or null. Stopped recordings cannot claim later match outcomes.
-- `finalState`: full simulation snapshot at the export boundary; paired event/sample watermark prevents mixed-time exports.
+- One UTF-8 JSON object: `format: "dotfield.match"`, `schemaVersion: 1`.
+- `matchId`: random local ID; `gameVersion`: build version/commit; `exportedAt`: UTC ISO time.
+- `initial`: captured once. Exact generated map with stable city/faction IDs, coordinates, units, roles/features, home IDs, terrain, rivers/bridges, Relay, resolved rules/settings and AI configuration/controller identity. Not just a seed.
+- `coverage`: start/end game time, last event sequence, status (`recording | finished | interrupted`), completeness and known gaps/reasons. Ongoing exports are not complete matches.
+- `events`: ordered event stream. `notes`: optional text with game-time anchor.
+- `result`: known status, reason, winner ID or null, and result time or null.
 - Filename: `dotfield-<UTC-start>-<matchId>.json`. No personal/device identifiers or remote endpoints.
 
-## Time, identity and causality
+## Events
 
-- All gameplay timestamps are numeric `atMs` from active simulation time; pause/background time adds nothing. Preserve fractional event times.
-- Every event: `seq` (strictly increasing), `atMs`, `kind`, `origin` (`player | ai | simulation | recorder`), `factionId` (null when not applicable), `data`.
-- Command events carry a unique `commandId`, command arguments, accepted/rejected status and a stable rejection reason. Record invocation even if invalid; distinguish rejection from accepted no-op.
-- Accepted commands expose created/replaced/canceled order and transfer/trip IDs. Outcomes reference those IDs and causal command IDs when known; do not invent one cause for aggregate combat.
-- AI decision IDs link request, evaluated snapshot time, returned decision, and actual application/rejection time. Capture controller version, chosen action or wait, available rationale/scores, considered candidates and actual blockers. Explicitly label unavailable/truncated diagnostics.
-- Record stale/dropped worker results and failures; an AI proposal is not an applied command. Wall-clock worker latency may be stored separately, never used as game time.
-- Observe committed real state transitions, not drawing feedback or expired one-second arrival arrays. Instrument simulation boundaries so multiple captures within one frame are not collapsed.
+- Every event: `seq` (strictly increasing), `atMs` (active simulation milliseconds), `kind`, `origin` (`player | ai | simulation | recorder`), `factionId` (null when not applicable), `data`.
+- Commands: ground orders/replacements, aircraft launches, city conversions. Include unique command ID, source/target or role arguments, accepted/rejected/no-op result and actual reason when available.
+- Accepted commands expose created/replaced/canceled order and transfer/trip IDs. Simulation outcomes reference those IDs when known; do not fabricate one cause for aggregate combat.
+- Outcomes: departures, arrivals with actual units and reinforce/defend/capture/block result, captures with old/new owner, conversions/cost, and match result with winner/reason.
+- AI: chosen action or deliberate wait, decision ID, evaluated snapshot time (timestamp only, not a stored snapshot), return/apply times and existing rationale when available. Log stale/dropped/rejected results and failures separately from applied commands.
+- Do not add a new AI evaluator, candidate search or verbose per-candidate trace for logging.
+- Lifecycle: match start, pause/resume, background/foreground, interruption/recovery and end.
+- Record at real command and committed simulation boundaries, never scrape console/render feedback or record forecasts. Preserve multiple transitions inside one frame.
+- No per-frame/per-dot logs, growth events, comprehensive combat accounting or derived metric counters in v1.
+- Pause/background time adds nothing to game time. Wall-clock worker latency, if available, is separate.
 
-## Event families
+## Lifecycle and sharing
 
-- Commands: ground orders/replacements, aircraft launches, city conversions; player and AI origins remain explicit.
-- AI: decision requested/completed/applied/dropped/failed, including deliberate waits and available opportunity diagnostics.
-- Simulation: queued launch/departure, arrival (reinforce/defend/capture/block with actual units), ownership change (old/new owner), conversion completion/cost, combat losses, weapon hits, shield blocks, aircraft phases, Relay transitions, elimination and match result.
-- Order lifecycle: queued, launched, canceled, replaced, completed; classify intended mission at issue time (`attack | expand | reinforce`) and record target owner then and on arrival.
-- Recorder: start, pause/resume, background/foreground, stop, interruption, recovery or storage failure. Game events have priority over presentation-level feedback.
-- Generated/consumed/lost units and affected positions/IDs make troop accounting checkable. No per-animation-frame or per-rendered-dot logging.
+- Logging begins automatically with each fresh match; result seals the log. No manual start, stop or resume.
+- Export freezes the current event prefix and matching result/coverage metadata without stopping gameplay or clearing the log.
+- Optional note has an editable game-time anchor defaulting to sheet-open time.
+- Share the JSON file through native file sharing when supported; otherwise download. AirDrop/Files are OS choices. Never upload automatically or claim successful delivery to the Mac.
+- Canceled/failed export leaves the log and note intact. An export request is not proof of delivery.
+- Keep one current/pending match locally. Before Home/Restart/new match replaces it, offer Export, Discard or Cancel; this proposed navigation guard requires approval.
+- Local persistence must checkpoint log coverage with saved game progress. Do not silently join mismatched histories after reload. Restored matches without earlier events are explicitly partial.
+- Storage/quota failure must not break gameplay: retain the recoverable prefix and show an incomplete-log warning with Export. No silent truncation.
+- Use bounded event buffering/local writes; no periodic capture of game state. Reuse existing game save lifecycle rather than introducing telemetry snapshots. Exact storage integration is an implementation detail to verify.
 
-## Samples and metric semantics
+## Analysis limits
 
-- Sample at game time 0, every 2000 ms, and stop/result/export boundaries; no duplicate periodic sample after backgrounding. Record actual sample time, never label a later state as an earlier sample.
-- Per city: ID, owner, role/features, units, capacity (null if uncapped), growth remainder, nominal and effective production rate, cap-blocked production, outgoing orders and queued units.
-- Per faction: cities, garrison/queued/traveling/airborne troop totals without double-counting, nominal/effective production, units by city role and mission.
-- Per transfer/trip: stable IDs, owner, source/target, queued versus traveling phase, units/cargo, logical position, progress, command/mission linkage. Include aircraft phases and Relay state.
-- Accumulate exact active-time city durations between samples: owned, capped, no outgoing order; troop-time in garrison, queued, traveling, aircraft and reinforcing missions.
-- “Idle” means garrison troops with no outgoing order, not proof of wasted troops. Capped means production suppressed by an actual rule, not an arbitrary threshold. Reinforcement mission is classified at command time, not inferred from eventual arrival.
-- Samples support trend/position analysis; events and interval counters support timing. Export cannot prove counterfactual opportunity or causation; AI reasoning is only what its evaluator actually provided.
-- Current production game has no prototype attacker/defender troop classes: city roles are production/defender/airfield/watchtower/artillery. Record actual runtime rules, not mockup mechanics.
-
-## Lifecycle, local storage and export
-
-- Proposed default: start automatically with each fresh match. Existing restored games without a recording start partial coverage, never fabricated history.
-- Stop is irreversible for this match in v1, with confirmation; gameplay continues. Result seals recording automatically.
-- Export freezes a consistent copy without stopping gameplay/recording. Optional note has an editable game-time anchor, defaulting to when the sheet opened.
-- Local IndexedDB journal, bounded write batches and checkpoints; no automatic uploads. Foreground match uses an in-memory tail. Persist on lifecycle transitions best-effort; do not promise crash-proof history.
-- Restore recording and game together only at a shared checkpoint. Mismatches become explicit interrupted coverage/gaps; never stitch incompatible histories. Keep prior local record exportable.
-- Retain one current/pending match in v1. Before Restart/Home/new match would replace it, offer Export, Discard or Cancel. Export cancellation/failure leaves the data intact; export invocation is not proof the file reached the Mac.
-- Use native file sharing only on explicit Export when supported, otherwise download JSON. AirDrop/Files are OS choices; no automatic destination or transfer confirmation.
-- Storage/quota/serialization failure must not break gameplay. Mark recording interrupted, show an actionable export warning and retain the recoverable prefix. No silent truncation or pretending recording continues.
-- Initial mobile budget proposal: 20 MiB journal limit; stop recording with explicit reason at limit rather than dropping events. Measure ordinary matches before increasing limits.
+- Useful for tactical timelines, commands versus outcomes, AI intent and timestamped observations.
+- Not sufficient for exact army/production curves, capped/idle durations, exhaustive troop accounting or counterfactual opportunities.
+- Commands alone do not guarantee deterministic reconstruction. Replay and richer instrumentation are deferred, not implied by this contract.
 
 ## Acceptance examples for implementation
 
-- Player and AI issue the same order: distinct origin, command/decision IDs and committed outcomes.
-- Pause/background then resume: no growth in game timestamps or periodic samples during suspension.
-- Multiple arrivals/captures in one frame: all actual transitions retain their simulation times.
-- AI result arrives after state changed: evaluated/request/apply times and rejection/drop reason visible.
-- Export while running: valid consistent JSON, recording continues; cancel sharing loses no data.
-- Stop midway: game continues, export reports partial coverage and no invented final winner.
-- Win/loss/Relay result: sealed terminal event, final sample/state and actual winner/reason.
-- Reload, quota error and replacement navigation: recoverable data or explicit gap; no silent overwrite.
-- Mobile Safari share/download and Mac JSON parsing need real-device checks. Start with several wins/losses and short timestamped notes.
+- Identical player/AI orders retain distinct origins and command/decision IDs.
+- Failed commands, AI waits and dropped worker results are distinguishable from accepted orders.
+- Arrivals, captures and conversions record actual outcomes at their simulation times.
+- Pause/background adds no gameplay time. Multiple transitions inside a frame remain distinct.
+- Export during play gives consistent valid JSON; event logging continues and sharing cancellation loses nothing.
+- Win/loss/Relay result seals the log with the actual winner/reason.
+- Reload, quota failure and navigation preserve recoverable events or explicitly report gaps.
+- No periodic state samples or manual recording controls exist.
+- Real-device Safari sharing/download and Mac JSON parsing remain required checks. Begin with ordinary wins/losses and short notes.
