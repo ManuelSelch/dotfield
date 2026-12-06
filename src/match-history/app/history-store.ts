@@ -3,6 +3,8 @@ import type { ExportSelection, LogCheckpoint, MatchLog } from '@/match-history/d
 import { selectForExport } from '@/match-history/domain/match-log';
 import type { HistoryStorage } from '@/match-history/infra/local-history';
 
+import { mergeWaitRationale, waitSignature } from './wait-rationale';
+
 export interface HistorySnapshot {
   logs: readonly MatchLog[];
   warning: string;
@@ -143,14 +145,7 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
     let signature = '';
     let summary: WaitSummary | undefined;
     if (isWait) {
-      const {
-        decisionId: _decisionId,
-        evaluatedAtMs: _evaluatedAtMs,
-        returnedAtMs: _returnedAtMs,
-        workerLatencyMs: _workerLatencyMs,
-        ...meaning
-      } = copy.data;
-      signature = JSON.stringify(meaning);
+      signature = waitSignature(copy.data);
       previous = waits.get(event.factionId);
       if (
         previous &&
@@ -160,11 +155,24 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       )
         previous = undefined;
       summary = waitSummary(event, previous?.summary);
-      copy.data.wait = summary;
     }
     const index = previous?.index ?? log.events.length;
     const record = previous
-      ? { ...log.events[index], data: { ...log.events[index].data, wait: summary } }
+      ? {
+          ...log.events[index],
+          data: {
+            ...log.events[index].data,
+            ...(Object.hasOwn(copy.data, 'rationale')
+              ? {
+                  rationale: mergeWaitRationale(
+                    log.events[index].data.rationale,
+                    copy.data.rationale,
+                  ),
+                }
+              : {}),
+            wait: summary,
+          },
+        }
       : { ...copy, seq: index + 1 };
     const eventDelta = previous
       ? JSON.stringify(record).length - JSON.stringify(log.events[index]).length

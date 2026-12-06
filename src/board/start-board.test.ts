@@ -7,6 +7,7 @@ import * as roundRules from '@/game/round';
 import { TERRITORY_RADIUS, TRAVEL_SPEED } from '@/game/settings';
 import { createSnapshotSaver } from '@/game/snapshot-saver';
 import type { SimulationState } from '@/game/types';
+import { createHistoryStore } from '@/match-history/app/history-store';
 
 import { bindDrag } from './bind-drag';
 import { bindKeyboard } from './bind-keyboard';
@@ -249,6 +250,39 @@ describe('worker dashboard lifecycle', () => {
     expect(worker.postMessage).toHaveBeenCalledTimes(2);
     board.stop();
   });
+  it('aggregates real worker waits without forcing a history checkpoint for each reply', () => {
+    const { board, worker } = workerHarness();
+    const history = createHistoryStore({ read: () => [], write: () => {} }, 'test-version');
+    history.start({ map: 'one' });
+    board.onGameEvent.mockImplementation(history.event);
+    const write = vi.fn((state: SimulationState) => history.checkpoint(state.elapsedMs));
+    board.onSnapshot.mockImplementation(createSnapshotSaver(write));
+
+    for (const time of [1850, 3650, 5450]) {
+      board.frame(time);
+      worker.onmessage!({
+        data: {
+          requestId: worker.postMessage.mock.lastCall![0].requestId,
+          factionId: 'enemy',
+          action: null,
+          order: null,
+          trace: new AiDecisionTraceCollector().finish(null),
+          plans: { main: null, counterattack: null },
+        },
+      });
+    }
+
+    expect(write).not.toHaveBeenCalled();
+    expect(history.getSnapshot().logs[0].events).toHaveLength(1);
+    expect(history.getSnapshot().logs[0].events[0].data.wait).toMatchObject({ count: 3 });
+
+    board.stop.pause();
+
+    expect(write).toHaveBeenCalledOnce();
+    history.dispose();
+    board.stop();
+  });
+
   it('persists accepted worker plans but never applies a pre-pause result after resume', () => {
     const { board, worker } = workerHarness();
     const request = worker.postMessage.mock.lastCall![0];

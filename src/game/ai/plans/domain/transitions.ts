@@ -1,6 +1,28 @@
 import type { GameEvent } from '@/game/events';
 
-import type { FactionPlans } from './types';
+import type { AssaultPlan, FactionPlans } from './types';
+
+/** Persist intent changes, not worker heartbeats that only refresh activity time. */
+export function planIntentChanged(before: FactionPlans | undefined, after: FactionPlans): boolean {
+  const intent = (plan: AssaultPlan | null | undefined) =>
+    plan
+      ? [
+          plan.id,
+          plan.kind,
+          plan.phase,
+          plan.objectiveId,
+          plan.stagingId,
+          plan.resourceIds,
+          plan.createdAtMs,
+          plan.expiresAtMs,
+          plan.secureSinceMs,
+          plan.reason,
+        ]
+      : null;
+  return (['main', 'counterattack'] as const).some(
+    (slot) => JSON.stringify(intent(before?.[slot])) !== JSON.stringify(intent(after[slot])),
+  );
+}
 
 /** Only meaningful changes, never one repeated plan dump per decision. */
 export function planTransitions(

@@ -25,6 +25,8 @@ export function previousFactionPlans(state: SimulationState, factionId: string):
     : EMPTY_FACTION_PLANS;
 }
 
+const IDLE_TIMEOUT_MS = 15_000;
+
 const offensive = (
   action: AiAction,
 ): action is Exclude<AiAction, { type: 'convert' }> & { kind: 'attack' | 'expand' } =>
@@ -86,10 +88,17 @@ function advancePlan(
   if (plan.phase === 'secure') return cancel(plan, state, 'objective-lost');
   if (state.territories.find((city) => city.id === plan.stagingId)?.owner !== factionId)
     return cancel(plan, state, 'resources-lost');
-  return { ...plan, updatedAtMs: state.elapsedMs };
+  if (hasPendingPlanDelivery(state, plan, factionId))
+    return { ...plan, updatedAtMs: state.elapsedMs };
+  if (state.elapsedMs - plan.updatedAtMs >= IDLE_TIMEOUT_MS) return cancel(plan, state, 'timeout');
+  return plan;
 }
 
-function pending(state: SimulationState, plan: AssaultPlan, factionId: string): boolean {
+export function hasPendingPlanDelivery(
+  state: SimulationState,
+  plan: AssaultPlan,
+  factionId: string,
+): boolean {
   return (
     state.transfers.some(
       (transfer) =>
@@ -202,28 +211,44 @@ export function decidePlans(
   let action: AiAction | null = null;
   if (main && !terminalPlan(main)) {
     action = planAction(main, ordered);
-    if (action) {
-      if (main.phase !== 'secure') main = { ...main, phase: 'execute' };
-    } else if (
-      main.phase === 'prepare' &&
+    if (action)
+      main = {
+        ...main,
+        phase: main.phase === 'secure' ? 'secure' : 'execute',
+        updatedAtMs: state.elapsedMs,
+      };
+    else if (
+      (main.phase === 'prepare' ||
+        (main.phase === 'execute' && !hasPendingPlanDelivery(state, main, factionId))) &&
       preparation?.objectiveId === main.objectiveId &&
       preparation.stagingId === main.stagingId &&
-      main.resourceIds.includes(preparation.order.sourceId)
+      !preparation.resourceIds.some((id) => counterReserved.has(id)) &&
+      (main.phase === 'execute' || main.resourceIds.includes(preparation.order.sourceId))
     ) {
       const feasible =
         preparationVerified ||
         feasiblePreparation(
           state,
-          { ...preparation, resourceIds: main.resourceIds },
+          {
+            ...preparation,
+            resourceIds: main.phase === 'execute' ? preparation.resourceIds : main.resourceIds,
+          },
           factionId,
           budget,
           decisionIntervalMs,
         );
-      if (feasible) action = { ...preparation.order, type: 'ground' };
-      else if (feasible === false) main = cancel(main, state, 'infeasible');
+      if (feasible) {
+        action = { ...preparation.order, type: 'ground' };
+        main = {
+          ...main,
+          phase: 'prepare',
+          resourceIds: main.phase === 'execute' ? preparation.resourceIds : main.resourceIds,
+          updatedAtMs: state.elapsedMs,
+        };
+      } else if (feasible === false) main = cancel(main, state, 'infeasible');
     } else if (
       main.phase !== 'secure' &&
-      !pending(state, main, factionId) &&
+      !hasPendingPlanDelivery(state, main, factionId) &&
       candidatesComplete &&
       !budget.expired()
     )
@@ -263,9 +288,13 @@ export function decidePlans(
     const counterAction = planAction(counterattack, ordered);
     if (counterattack.phase === 'prepare' && counterAction) {
       action = counterAction;
-      counterattack = { ...counterattack, phase: 'execute' };
+      counterattack = { ...counterattack, phase: 'execute', updatedAtMs: state.elapsedMs };
     } else if (counterattack.phase === 'secure') action = counterAction;
-    else if (candidatesComplete && !pending(state, counterattack, factionId) && !budget.expired())
+    else if (
+      candidatesComplete &&
+      !hasPendingPlanDelivery(state, counterattack, factionId) &&
+      !budget.expired()
+    )
       counterattack = cancel(counterattack, state, 'infeasible');
   }
   // Independent neutral expansion uses only already forecast-evaluated actions,

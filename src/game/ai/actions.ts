@@ -1,4 +1,8 @@
-import { decidePlans, previousFactionPlans } from '@/game/ai/plans/app/decision';
+import {
+  decidePlans,
+  hasPendingPlanDelivery,
+  previousFactionPlans,
+} from '@/game/ai/plans/app/decision';
 import { terminalPlan } from '@/game/ai/plans/domain/types';
 import { launchAircraft } from '@/game/aircraft';
 import { cityType, convertCity } from '@/game/city-conversion';
@@ -563,6 +567,23 @@ export function choosePlannedActionWithTrace(
   const trace = new AiDecisionTraceCollector();
   const previous = previousFactionPlans(state, factionId);
   const main = previous.main && !terminalPlan(previous.main) ? previous.main : undefined;
+  // A spent attack may recruit a new bounded rear army for the same objective.
+  // Existing deliveries finish first; active counterattack resources stay reserved.
+  const counter = previous.counterattack;
+  const counterResources = new Set(
+    counter && !terminalPlan(counter)
+      ? [...counter.resourceIds, counter.stagingId, counter.objectiveId]
+      : [],
+  );
+  const assemblyConstraint =
+    main?.phase === 'execute' && !hasPendingPlanDelivery(state, main, factionId)
+      ? {
+          ...main,
+          resourceIds: state.territories
+            .filter((city) => city.owner === factionId && !counterResources.has(city.id))
+            .map((city) => city.id),
+        }
+      : main;
   let preparation: AssemblyPreparation | undefined;
   const tactical = selectAction(
     state,
@@ -571,7 +592,7 @@ export function choosePlannedActionWithTrace(
     trace,
     options,
     budget.portion(0.65),
-    main,
+    assemblyConstraint,
     (proposal) => {
       preparation = proposal;
       trace.consider({ ...proposal.order, type: 'ground' });

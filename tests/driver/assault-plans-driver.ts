@@ -43,6 +43,69 @@ export class AssaultPlansDriver {
       .toBe('prepare');
     this.planId = (await this.plans()).main!.id;
   }
+  async openSpentAssault() {
+    await this.page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await this.page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+    const territories = [
+      { id: 'staging', owner: 'enemy', units: 20, x: 180, y: 300 },
+      { id: 'rear', owner: 'enemy', units: 80, x: 60, y: 420 },
+      { id: 'reserve', owner: 'enemy', units: 80, x: 300, y: 420 },
+      { id: 'objective', owner: 'player', units: 100, x: 180, y: 160 },
+      { id: 'player', owner: 'player', units: 1000, x: 350, y: 20 },
+    ];
+    const opening = createSimulation(territories, { unitsPerSecond: 0 });
+    this.planId = 'spent-assault';
+    const state = {
+      ...opening,
+      aiPlans: {
+        enemy: {
+          main: {
+            id: this.planId,
+            kind: 'capture-hold',
+            phase: 'execute',
+            objectiveId: 'objective',
+            stagingId: 'staging',
+            resourceIds: ['staging'],
+            createdAtMs: 0,
+            updatedAtMs: 0,
+            expiresAtMs: 90_000,
+            secureSinceMs: null,
+            reason: null,
+          },
+          counterattack: null,
+        },
+      },
+    };
+    await this.page.goto('/tests/fixtures/round.html?passive');
+    await this.page.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), {
+      key: SAVED_GAME_KEY,
+      game: {
+        territories,
+        state,
+        ai: { enemy: resolveAiBehavior('aggressive') },
+        phase: 'running',
+      },
+    });
+    await this.page.goto('/');
+    await this.page.clock.runFor(2000);
+    await expect.poll(async () => (await this.plans()).main?.phase).toBe('prepare');
+    const main = (await this.plans()).main!;
+    expect(main).toMatchObject({
+      id: this.planId,
+      stagingId: 'staging',
+      objectiveId: 'objective',
+      expiresAtMs: 90_000,
+    });
+    expect(main.resourceIds.length).toBeGreaterThan(1);
+    expect(
+      (await this.saved()).state.transfers.some(
+        (transfer) =>
+          transfer.owner === 'enemy' &&
+          transfer.targetId === 'staging' &&
+          transfer.sourceId !== 'staging',
+      ),
+    ).toBe(true);
+  }
   async openIndependentExpansion() {
     await this.page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await this.page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
@@ -180,15 +243,23 @@ export class AssaultPlansDriver {
     await this.page.getByRole('button', { name: 'Resume', exact: true }).click();
   }
   async shouldCaptureWithSamePlan() {
+    await this.page.getByRole('button', { name: 'Show enemy dashboard' }).click();
+    const evaluation = async () =>
+      Number(
+        (await this.page.getByText(/^Evaluation #/).allTextContents())
+          .join('')
+          .match(/Evaluation #(\d+)/)?.[1] ?? 0,
+      );
     const phases = new Set<string>(['prepare']);
     let captured = false;
     for (let i = 0; i < 75; i++) {
       const previous = (await this.plans()).main;
       if (previous?.id !== this.planId) break;
+      const previousEvaluation = await evaluation();
       await this.page.clock.runFor(1300);
-      await expect
-        .poll(async () => (await this.plans()).main?.updatedAtMs)
-        .toBeGreaterThan(previous.updatedAtMs);
+      // Activity-only replies no longer force saves. Wait for the real worker,
+      // not a persistence heartbeat; plan transitions/orders still save normally.
+      await expect.poll(evaluation).toBeGreaterThan(previousEvaluation);
       const state = (await this.saved()).state;
       const plan = state.aiPlans!.enemy.main!;
       expect(plan.id).toBe(this.planId);

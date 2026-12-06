@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { planTransitions } from './transitions';
+import { planIntentChanged, planTransitions } from './transitions';
 import type { AssaultPlan, FactionPlans } from './types';
 import { isFactionPlans } from './validation';
 
@@ -45,6 +45,20 @@ it('rejects conflicting active plans and future worker timestamps', () => {
   expect(isFactionPlans(plans, new Set(['base', 'target']), 99)).toBe(false);
   expect(isFactionPlans(plans, new Set(['base', 'target']), 100)).toBe(true);
 });
+it('persists new, cleared and changed plan intent but not activity-only heartbeats', () => {
+  expect(planIntentChanged(undefined, { main: null, counterattack: null })).toBe(false);
+  expect(planIntentChanged(undefined, plans)).toBe(true);
+  expect(planIntentChanged(plans, { ...plans, main: null })).toBe(true);
+  expect(planIntentChanged(plans, { ...plans, main: { ...main, updatedAtMs: 200 } })).toBe(false);
+  for (const change of [
+    { phase: 'execute' as const },
+    { resourceIds: ['base', 'donor'] },
+    { objectiveId: 'other' },
+    { expiresAtMs: 80_000 },
+  ])
+    expect(planIntentChanged(plans, { ...plans, main: { ...main, ...change } })).toBe(true);
+});
+
 it('logs plan identity/phase transitions rather than every updated timestamp', () => {
   expect(planTransitions(undefined, plans, 100, 'enemy')).toHaveLength(1);
   expect(

@@ -198,6 +198,19 @@ export function chooseOrder(
       trace?.block('already-secured', 'route', { sourceId: source.id, targetId: target.id });
       continue;
     }
+    // A known attack that leaves a healthy garrison cannot justify defense
+    // spending. This is the same necessary rejection as evaluateOrder, before
+    // simulating another full world for every possible donor.
+    const targetBefore = baseline.territories.find((city) => city.id === target.id)!;
+    if (
+      target.owner === factionId &&
+      incomingThreat(state, target.id, factionId) &&
+      targetBefore.owner === factionId &&
+      targetBefore.units > config.defenceBuffer
+    ) {
+      trace?.block('reinforce-no-benefit', 'route', { sourceId: source.id, targetId: target.id });
+      continue;
+    }
     const dispatched = dispatchUnits(state, source.id, target.id, factionId);
     if (dispatched === state) {
       trace?.block('below-dispatch-minimum', 'route', {

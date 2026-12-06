@@ -1,6 +1,7 @@
 import { DEFAULT_AI, type AiConfig } from '@/game/ai/config';
 import { factionArmyUnits } from '@/game/ai/logistics';
 import { createMdslBot } from '@/game/ai/mdsl/runtime';
+import { planIntentChanged } from '@/game/ai/plans/domain/transitions';
 import type { AiConfigurations } from '@/game/ai/tick';
 import type { AiWorkerRequest, AiWorkerResponse } from '@/game/ai/worker';
 import type { GameEvent, SessionObserver } from '@/game/events';
@@ -479,9 +480,14 @@ export function startBoard(
         redraw();
       }
       if (plans && session.active && !pending.invalidated) {
+        const before = session.state.aiPlans?.[factionId];
         state = session.acceptFactionPlans(factionId, plans);
         onState(state);
-        options.onSnapshot?.(state, session.phase, true);
+        // Saving every no-action heartbeat seals every history wait interval.
+        // Keep live activity current; persist new/changed intent and lifecycle events.
+        const accepted = state.aiPlans?.[factionId];
+        if (accepted && planIntentChanged(before, accepted))
+          options.onSnapshot?.(state, session.phase, true);
       }
       log('ai-applied', factionId, { decisionId, outcome, appliedAtMs: session.state.elapsedMs });
       const decision = recordDecision(

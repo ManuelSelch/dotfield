@@ -52,7 +52,7 @@ describe('repeated AI waits', () => {
       atMs: 1000,
       seq: 1,
       data: {
-        rationale: { blockedCount: 12 },
+        rationale: { blockedCount: 24 },
         wait: {
           count: 2,
           startMs: 1000,
@@ -63,11 +63,58 @@ describe('repeated AI waits', () => {
       },
     });
     expect(events()[1].data.wait).toMatchObject({ count: 2, durationMs: 3500 });
-    expect(events()[2].data.wait).toMatchObject({ count: 1, durationMs: 0 });
+    expect(events()[2].data.wait).toBeUndefined();
     expect(store.getSnapshot().logs[0].coverage.endMs).toBe(11_000);
   });
 
-  it('preserves changed blockers, actions, commands, errors and rejected outcomes', () => {
+  it('aggregates changing blocker counts and reasons rather than treating every evaluation as a new wait', () => {
+    store.event(wait(1000));
+    const changed = wait(2000);
+    changed.data.rationale = {
+      viableCount: 2,
+      blockedCount: 5,
+      blockers: [
+        { reason: 'reserve', count: 3 },
+        { reason: 'budget', scope: 'decision', count: 2 },
+      ],
+    };
+    store.event(changed);
+
+    expect(events()).toHaveLength(1);
+    expect(events()[0].data.wait).toMatchObject({ count: 2 });
+    expect(events()[0].data.rationale).toMatchObject({
+      viableCount: 2,
+      blockedCount: 17,
+      blockers: [
+        { reason: 'reserve', count: 15 },
+        { reason: 'budget', scope: 'decision', count: 2 },
+      ],
+    });
+  });
+
+  it.each([false, true])(
+    'never merges recognized and opaque rationale shapes (opaque first %s)',
+    (opaqueFirst) => {
+      const valid = wait(1000);
+      const opaque = { ...wait(2000), data: { ...wait(2000).data, rationale: {} } };
+      for (const [index, event] of (opaqueFirst ? [opaque, valid] : [valid, opaque]).entries())
+        store.event({ ...event, atMs: 1000 + index * 1000 });
+
+      expect(events()).toHaveLength(2);
+      expect(events().map((event) => event.data.rationale)).toEqual(
+        opaqueFirst ? [{}, valid.data.rationale] : [valid.data.rationale, {}],
+      );
+    },
+  );
+
+  it('retains singleton diagnostics without adding aggregation overhead', () => {
+    const event = wait(1000);
+    store.event(event);
+
+    expect(events()[0]).toEqual({ ...event, seq: 1 });
+  });
+
+  it('preserves changed opaque diagnostic data, actions, commands, errors and rejected outcomes', () => {
     store.event(wait(0));
     store.event({ ...wait(100), data: { ...wait(100).data, rationale: { blockers: ['new'] } } });
     store.event(wait(200));
@@ -103,7 +150,7 @@ describe('repeated AI waits', () => {
     store.event(wait(2000));
     store.markSent(exported);
 
-    expect(exported.matches[0].events[0].data.wait).toMatchObject({ count: 1 });
+    expect(exported.matches[0].events[0].data.wait).toBeUndefined();
     expect(events()[0].data.wait).toMatchObject({ count: 2 });
     expect(store.getSnapshot().logs[0].sent).toBe(false);
   });
@@ -217,7 +264,8 @@ describe('repeated AI waits', () => {
 
     store.event(wait(2000, 'enemy', 1e100));
 
-    expect(events()[0].data.wait).toMatchObject({ count: 1, endMs: 1000 });
+    expect(events()[0].data.wait).toBeUndefined();
+    expect(events()[0].atMs).toBe(1000);
     expect(store.getSnapshot().warning).toContain('Log storage limit reached');
     expect(store.getSnapshot().logs[0].coverage.status).toBe('interrupted');
   });
@@ -258,9 +306,10 @@ describe('repeated AI waits', () => {
       'capture',
       'ai-decision',
     ]);
-    expect(events().filter((event) => event.data.wait)).toHaveLength(3);
-    for (const event of events().filter((event) => event.data.wait))
-      expect(event.data.wait).toMatchObject({ count: 1 });
+    expect(
+      events().filter((event) => event.kind === 'ai-decision' && !event.data.action),
+    ).toHaveLength(3);
+    expect(events().every((event) => !event.data.wait)).toBe(true);
   });
 
   it('saves over 90% of a three-minute noisy game without losing commands or coverage', () => {
@@ -268,6 +317,19 @@ describe('repeated AI waits', () => {
     for (let atMs = 0; atMs < 180_000; atMs += 200)
       for (const faction of ['enemy', 'enemy-2', 'enemy-3']) {
         const event = wait(atMs, faction);
+        // Real decisions vary continuously; identical fixture diagnostics must
+        // not be the only case that benefits from bounded aggregation.
+        event.data.rationale = {
+          viableCount: (atMs / 200) % 4,
+          blockedCount: 12 + ((atMs / 200) % 7),
+          blockers: [
+            {
+              reason: atMs % 400 ? 'reserve' : 'budget',
+              scope: 'decision',
+              count: 12 + ((atMs / 200) % 7),
+            },
+          ],
+        };
         rawSize += JSON.stringify(event).length;
         store.event(event);
       }

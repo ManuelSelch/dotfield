@@ -1,0 +1,622 @@
+[
+  {
+    "territories": [
+      {
+        "id": "city-21",
+        "owner": "neutral",
+        "units": 10,
+        "x": 48,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-26",
+        "owner": "neutral",
+        "units": 8,
+        "x": 48,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-25",
+        "owner": "neutral",
+        "units": 12,
+        "x": 312,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-30",
+        "owner": "neutral",
+        "units": 9,
+        "x": 312,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-3",
+        "owner": "neutral",
+        "units": 10,
+        "x": 182.078492696397,
+        "y": 27.426779864821583,
+        "cityType": "production"
+      },
+      {
+        "id": "city-48",
+        "owner": "player",
+        "units": 36,
+        "x": 179.22053068131208,
+        "y": 452.5652564470656,
+        "cityType": "production"
+      },
+      {
+        "id": "city-23",
+        "owner": "neutral",
+        "units": 10,
+        "x": 180,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-1",
+        "owner": "neutral",
+        "units": 12,
+        "x": 46.95612182747573,
+        "y": 30.06736523285508,
+        "cityType": "production"
+      },
+      {
+        "id": "city-5",
+        "owner": "enemy",
+        "units": 36,
+        "x": 313.874148465693,
+        "y": 30.530893199611455,
+        "cityType": "production"
+      },
+      {
+        "id": "city-33",
+        "owner": "neutral",
+        "units": 8,
+        "x": 181.8328806697391,
+        "y": 329.5733836381696,
+        "cityType": "production"
+      },
+      {
+        "id": "city-45",
+        "owner": "neutral",
+        "units": 8,
+        "x": 312.79812479764223,
+        "y": 410.5397422472015,
+        "cityType": "production"
+      },
+      {
+        "id": "city-46",
+        "owner": "neutral",
+        "units": 11,
+        "x": 47.253715014550835,
+        "y": 450.8705726643093,
+        "cityType": "production"
+      },
+      {
+        "id": "city-12",
+        "owner": "neutral",
+        "units": 8,
+        "x": 113.29854524508119,
+        "y": 110.53213088121265,
+        "cityType": "production"
+      },
+      {
+        "id": "city-14",
+        "owner": "neutral",
+        "units": 8,
+        "x": 248.02411377104,
+        "y": 107.1093788840808,
+        "cityType": "production"
+      },
+      {
+        "id": "city-39",
+        "owner": "neutral",
+        "units": 12,
+        "x": 245.0271730106324,
+        "y": 371.69445858476683,
+        "cityType": "production"
+      },
+      {
+        "id": "city-37",
+        "owner": "neutral",
+        "units": 11,
+        "x": 115.46634366642684,
+        "y": 372.78528099739924,
+        "cityType": "production"
+      },
+      {
+        "id": "city-2",
+        "owner": "neutral",
+        "units": 10,
+        "x": 112.99558283155784,
+        "y": 32.41660425346345,
+        "cityType": "production"
+      },
+      {
+        "id": "city-11",
+        "owner": "neutral",
+        "units": 11,
+        "x": 45.44371101167053,
+        "y": 111.27555728144944,
+        "cityType": "production"
+      },
+      {
+        "id": "city-36",
+        "owner": "neutral",
+        "units": 11,
+        "x": 49.04731549322605,
+        "y": 372.782782160677,
+        "cityType": "production"
+      },
+      {
+        "id": "city-4",
+        "owner": "neutral",
+        "units": 11,
+        "x": 246.12949061812833,
+        "y": 27.580665957648307,
+        "cityType": "production"
+      },
+      {
+        "id": "city-29",
+        "owner": "neutral",
+        "units": 8,
+        "x": 246,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-49",
+        "owner": "neutral",
+        "units": 10,
+        "x": 246.72462854348123,
+        "y": 450.5545025789179,
+        "cityType": "production"
+      },
+      {
+        "id": "city-27",
+        "owner": "neutral",
+        "units": 10,
+        "x": 114,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-22",
+        "owner": "neutral",
+        "units": 9,
+        "x": 114,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-24",
+        "owner": "neutral",
+        "units": 11,
+        "x": 246,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-47",
+        "owner": "neutral",
+        "units": 12,
+        "x": 114.99381070537493,
+        "y": 450.3180112573318,
+        "cityType": "production"
+      },
+      {
+        "id": "city-15",
+        "owner": "neutral",
+        "units": 10,
+        "x": 312.7350420677103,
+        "y": 110.21895589260384,
+        "cityType": "production"
+      },
+      {
+        "id": "city-13",
+        "owner": "neutral",
+        "units": 8,
+        "x": 182.3125697239302,
+        "y": 108.35585449030623,
+        "cityType": "production"
+      },
+      {
+        "id": "city-43",
+        "owner": "neutral",
+        "units": 12,
+        "x": 177.28733047563583,
+        "y": 409.27740843221545,
+        "cityType": "production"
+      },
+      {
+        "id": "city-8",
+        "owner": "neutral",
+        "units": 10,
+        "x": 182.6563596446067,
+        "y": 70.4932700493373,
+        "cityType": "production"
+      }
+    ],
+    "rules": {
+      "factions": {
+        "player": {
+          "unitsPerSecond": 1,
+          "travelSpeed": 35,
+          "batchIntervalMs": 600,
+          "captureShieldBatches": 0,
+          "connectedDefense": false
+        },
+        "enemy": {
+          "unitsPerSecond": 1.25,
+          "travelSpeed": 35,
+          "batchIntervalMs": 600,
+          "captureShieldBatches": 3,
+          "connectedDefense": true
+        }
+      }
+    },
+    "river": {
+      "top": 225,
+      "bottom": 255,
+      "bridges": [
+        {
+          "id": "bridge-0",
+          "northId": "city-21",
+          "southId": "city-26",
+          "width": 64
+        },
+        {
+          "id": "bridge-1",
+          "northId": "city-25",
+          "southId": "city-30",
+          "width": 64
+        }
+      ]
+    },
+    "relay": {
+      "cityId": "city-23",
+      "activateAtMs": 120000,
+      "targetMs": 180000,
+      "scoresMs": {
+        "player": 0,
+        "enemy": 0
+      }
+    },
+    "homeCityIds": {
+      "player": "city-48",
+      "enemy": "city-5"
+    },
+    "ai": {
+      "enemy": {
+        "initialDelayMs": 1800,
+        "decisionIntervalMs": 1300,
+        "minDispatchUnits": 6,
+        "expansionScore": 42,
+        "attackScore": 72,
+        "defenceScore": 60,
+        "frontlineScore": 30,
+        "sourceLossPenalty": 30,
+        "travelCostPerSecond": 0.6,
+        "defenceBuffer": 6,
+        "frontlineAdvance": 90,
+        "productionThreatTravelMs": 3000,
+        "roleConversionPenalty": 15
+      }
+    }
+  },
+  {
+    "territories": [
+      {
+        "id": "city-21",
+        "owner": "neutral",
+        "units": 9,
+        "x": 48,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-26",
+        "owner": "neutral",
+        "units": 9,
+        "x": 48,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-25",
+        "owner": "neutral",
+        "units": 8,
+        "x": 312,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-30",
+        "owner": "neutral",
+        "units": 10,
+        "x": 312,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-48",
+        "owner": "neutral",
+        "units": 12,
+        "x": 177.66737341694534,
+        "y": 449.2889952803962,
+        "cityType": "production"
+      },
+      {
+        "id": "city-8",
+        "owner": "neutral",
+        "units": 12,
+        "x": 177.98275259742513,
+        "y": 67.09110494237393,
+        "cityType": "production"
+      },
+      {
+        "id": "city-28",
+        "owner": "neutral",
+        "units": 10,
+        "x": 180,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-1",
+        "owner": "enemy",
+        "units": 36,
+        "x": 45.989787806756794,
+        "y": 27.480245971586555,
+        "cityType": "production"
+      },
+      {
+        "id": "city-46",
+        "owner": "neutral",
+        "units": 8,
+        "x": 50.952422191388905,
+        "y": 452.56667726347223,
+        "cityType": "production"
+      },
+      {
+        "id": "city-5",
+        "owner": "neutral",
+        "units": 12,
+        "x": 314.11599700246006,
+        "y": 29.35509013943374,
+        "cityType": "production"
+      },
+      {
+        "id": "city-50",
+        "owner": "neutral",
+        "units": 8,
+        "x": 309.7387157077901,
+        "y": 451.24487652489915,
+        "cityType": "production"
+      },
+      {
+        "id": "city-23",
+        "owner": "neutral",
+        "units": 8,
+        "x": 180,
+        "y": 190,
+        "cityType": "production"
+      },
+      {
+        "id": "city-39",
+        "owner": "neutral",
+        "units": 12,
+        "x": 247.04149394016713,
+        "y": 368.66483474569395,
+        "cityType": "production"
+      },
+      {
+        "id": "city-37",
+        "owner": "neutral",
+        "units": 8,
+        "x": 112.80133347446099,
+        "y": 369.62375777820125,
+        "cityType": "production"
+      },
+      {
+        "id": "city-11",
+        "owner": "neutral",
+        "units": 10,
+        "x": 45.87403170950711,
+        "y": 108.96229160530493,
+        "cityType": "production"
+      },
+      {
+        "id": "city-15",
+        "owner": "neutral",
+        "units": 10,
+        "x": 309.0194442216307,
+        "y": 107.13630533032119,
+        "cityType": "production"
+      },
+      {
+        "id": "city-19",
+        "owner": "neutral",
+        "units": 12,
+        "x": 246.17511247610673,
+        "y": 151.87205157475546,
+        "cityType": "production"
+      },
+      {
+        "id": "city-36",
+        "owner": "neutral",
+        "units": 10,
+        "x": 45.9273811946623,
+        "y": 370.89447000809014,
+        "cityType": "production"
+      },
+      {
+        "id": "city-17",
+        "owner": "neutral",
+        "units": 8,
+        "x": 115.51970276562497,
+        "y": 147.79949858319014,
+        "cityType": "production"
+      },
+      {
+        "id": "city-2",
+        "owner": "neutral",
+        "units": 11,
+        "x": 116.7161851208657,
+        "y": 32.153445785399526,
+        "cityType": "production"
+      },
+      {
+        "id": "city-40",
+        "owner": "neutral",
+        "units": 10,
+        "x": 311.92987891472876,
+        "y": 372.4957771417685,
+        "cityType": "production"
+      },
+      {
+        "id": "city-38",
+        "owner": "neutral",
+        "units": 11,
+        "x": 180.50100234523416,
+        "y": 368.39952119253576,
+        "cityType": "production"
+      },
+      {
+        "id": "city-27",
+        "owner": "neutral",
+        "units": 8,
+        "x": 114,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-29",
+        "owner": "neutral",
+        "units": 10,
+        "x": 246,
+        "y": 290,
+        "cityType": "production"
+      },
+      {
+        "id": "city-9",
+        "owner": "neutral",
+        "units": 11,
+        "x": 244.5504388664849,
+        "y": 72.9996889824979,
+        "cityType": "production"
+      },
+      {
+        "id": "city-49",
+        "owner": "player",
+        "units": 36,
+        "x": 247.43710062699392,
+        "y": 452.5687446305528,
+        "cityType": "production"
+      },
+      {
+        "id": "city-47",
+        "owner": "neutral",
+        "units": 10,
+        "x": 114.46419146563858,
+        "y": 449.8601207197644,
+        "cityType": "production"
+      },
+      {
+        "id": "city-4",
+        "owner": "neutral",
+        "units": 12,
+        "x": 246.78236852260306,
+        "y": 28.808507011737674,
+        "cityType": "production"
+      },
+      {
+        "id": "city-33",
+        "owner": "neutral",
+        "units": 8,
+        "x": 182.73305312963203,
+        "y": 328.9176080049947,
+        "cityType": "production"
+      },
+      {
+        "id": "city-13",
+        "owner": "neutral",
+        "units": 11,
+        "x": 178.02004550211132,
+        "y": 111.6198175442405,
+        "cityType": "production"
+      }
+    ],
+    "rules": {
+      "factions": {
+        "player": {
+          "unitsPerSecond": 1,
+          "travelSpeed": 35,
+          "batchIntervalMs": 600,
+          "captureShieldBatches": 0,
+          "connectedDefense": false
+        },
+        "enemy": {
+          "unitsPerSecond": 1.25,
+          "travelSpeed": 35,
+          "batchIntervalMs": 600,
+          "captureShieldBatches": 3,
+          "connectedDefense": true
+        }
+      }
+    },
+    "river": {
+      "top": 225,
+      "bottom": 255,
+      "bridges": [
+        {
+          "id": "bridge-0",
+          "northId": "city-21",
+          "southId": "city-26",
+          "width": 64
+        },
+        {
+          "id": "bridge-1",
+          "northId": "city-25",
+          "southId": "city-30",
+          "width": 64
+        }
+      ]
+    },
+    "relay": {
+      "cityId": "city-23",
+      "activateAtMs": 120000,
+      "targetMs": 180000,
+      "scoresMs": {
+        "player": 0,
+        "enemy": 0
+      }
+    },
+    "homeCityIds": {
+      "player": "city-49",
+      "enemy": "city-1"
+    },
+    "ai": {
+      "enemy": {
+        "initialDelayMs": 1800,
+        "decisionIntervalMs": 1300,
+        "minDispatchUnits": 6,
+        "expansionScore": 42,
+        "attackScore": 72,
+        "defenceScore": 60,
+        "frontlineScore": 30,
+        "sourceLossPenalty": 30,
+        "travelCostPerSecond": 0.6,
+        "defenceBuffer": 6,
+        "frontlineAdvance": 90,
+        "productionThreatTravelMs": 3000,
+        "roleConversionPenalty": 15
+      }
+    }
+  }
+]

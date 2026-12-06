@@ -17,6 +17,14 @@ test('real worker retains an assault through preparation, paused reload, capture
   await enemy.shouldKeepPlanAcrossPauseReload();
   await enemy.shouldCaptureWithSamePlan();
 });
+test('real worker rebuilds a spent assault, retains it across reload and captures its objective', async ({
+  enemy,
+}) => {
+  test.setTimeout(90_000);
+  await enemy.openSpentAssault();
+  await enemy.shouldKeepPlanAcrossPauseReload();
+  await enemy.shouldCaptureWithSamePlan();
+});
 test('real worker expands independently without redirecting the main assault', async ({
   enemy,
 }) => {
