@@ -1,16 +1,15 @@
 # Combat lab
-- Revision: 02. Status: in review. No production approval.
-- Goal: make each rule change understandable and test weaknesses against a manually responding opponent.
-- Preserved constraints: no attack penalties, staging caps, new regional buffs, production imports, backend, persistence or automatic enemy logic.
-- Default: new Troop roles experiment, comparing 1:1 attrition against composition-based exchanges with the same 60 vs 90 starting strength.
-- Updated Occupation: command attack → defeat defenders → choose capture force → secure ownership. Real toy battle phase and finite enemy reinforcements replace the old post-combat-only start.
-- Updated Flanking: separate front/flank forces, morale-pressure status, survivor fallback, and an enemy cover option that blocks the flank shortcut.
-- Updated Multi-Relay: four-second deployment transit, visible in-transit counts and routes, no scoring from troops still traveling, manual early/late enemy response.
-- Retreat retained as a smaller behavioral change, not advertised as a solution to linear combat.
-- Each concept shows Before / Experiment. Desktop retains rail/map/controls; mobile stacks controls beneath the map with a horizontal concept picker.
-- Manual Advance 1s/4s; setup changes reset combat. Query selects the concept, not its progress. Browser automation and screenshots remain unauthorized.
-- Direct states: `?idea=roles`, `?idea=occupation`, `?idea=flanking`, `?idea=control`, `?idea=retreat`.
-- First sketches remain at `?revision=1&idea=occupation` etc.; [revision 1 specification](REVISION-1.md). Earlier scenario/rule studies are preserved separately.
-- [Toy rules and limitations](RULES.md): numerical values are placeholders. Local outcomes do not establish whole-game balance or resolve snowballing.
-- Verification: TypeScript and HTTP/module serving checked; 18 pure-model checks pass via `node --test mockups/combat-lab/model.test.mjs mockups/combat-lab/revised-model.test.mjs`.
-- Review: Does any interaction require a different strategy, or add only waiting, tapping or counter-picking? Human visual/interaction review and any subsequent playable-rule specification remain outstanding.
+- Revision: 03. Status: in review. No production approval.
+- Focus: single-role cities without clearing or manually relocating the garrison.
+- Latest Troop roles view replaces the composition calculator with three selectable owned cities, in-place role selection, production, typed traveling reinforcements, and two alternative friendly-arrival rules.
+- Garrison re-equips as one unit over 6s, retaining its current role until completion. No troop losses, evacuation or production pause. Dispatch from a re-equipping source is disabled in this proposal.
+- Compare City decides / Arrivals decide. Both keep one active garrison role; these reinterpret roles as equipment, not permanent troop identities. Free friendly type adoption is an explicit design trade-off, not approved behavior.
+- [Role-city details and unresolved decisions](ROLE-CITIES.md).
+- Roles shown using city icons and labels; traveling groups retain their departure role and use square/triangle/diamond samples. Colors still represent faction.
+- Direct states: `?idea=roles` and `?idea=roles&arrival=arrival`. Arrival-rule changes reset the example. Role choices, sends and time advancement do not reset it.
+- Earlier combat comparison preserved at `?revision=2&idea=roles`; [revision 2 specification](REVISION-2.md). First sketches at `?revision=1`; [revision 1 specification](REVISION-1.md).
+- Flanking, Multi-Relay, Occupation and Retreat remain unchanged from revision 2. [Their toy rules](RULES.md).
+- Desktop: city map beside controls. Mobile: map then controls. Select owned cities by pointer or keyboard; manual 1s/4s advancement. No autoplay, backend, persistence, production imports or browser automation.
+- Scope excludes combat, capture, Siege, blockades, existing Defender/Airfield role interactions, and whole-game balance. The North city shows a matchup only.
+- Verification: TypeScript and HTTP/module serving checked; 28 pure-model checks pass across three model test files. No claim of browser rendering or tactical balance verification.
+- Review: Which arrival rule feels natural? Does equipment switching preserve meaningful commitment or make counter roles too easy to obtain? Human review and explicit implementation approval remain outstanding.

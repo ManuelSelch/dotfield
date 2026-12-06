@@ -3,6 +3,7 @@ import { Badge } from '@mantine/core';
 import { IconArrowUpRight, IconArrowBackUp, IconFlag, IconRoute, IconSwords, IconUsersGroup } from '@tabler/icons-react';
 import { RetreatExperiment, OccupationExperiment, FlankExperiment, ControlExperiment } from './experiments';
 import { CaptureExperiment, ManeuverExperiment, MovingControlExperiment, RolesExperiment } from './revised-experiments';
+import { CityRolesExperiment } from './city-roles';
 
 const ideas=[
   {id:'roles',title:'Troop roles',tag:'Composition matters',icon:IconUsersGroup,component:RolesExperiment,baseline:'Troops trade one for one.',change:'Composition changes exchange rates.',question:'Does choosing roles change your plan, or just add a counter-picking chore?'},
@@ -18,16 +19,19 @@ const original=[
   {id:'control',title:'Distributed control',tag:'Original sketch',icon:IconSwords,component:ControlExperiment,baseline:'One Relay.',change:'Two of three points score.',question:'Does distribution change the strategy?'}
 ];
 export function App(){
-  const legacy=new URLSearchParams(location.search).get('revision')==='1';
-  const options=legacy?original:ideas;
+  const revision=new URLSearchParams(location.search).get('revision');
+  const legacy=revision==='1';
+  const previous=revision==='2';
+  const latest=ideas.map(idea=>idea.id==='roles'?{...idea,tag:'Single-type cities',component:CityRolesExperiment,baseline:'Changing type required clearing the city.',change:'Re-equip in place. Friendly arrivals never require evacuation.',question:'Should the city or its incoming reinforcements decide the role? Is re-equipping too easy?'}:idea);
+  const options=legacy?original:previous?ideas:latest;
   const [id,setId]=useState(()=>new URLSearchParams(location.search).get('idea')??(legacy?'retreat':'roles'));
   const idea=options.find(idea=>idea.id===id)??options[0];
   const Demo=idea.component;
-  function select(id:string){setId(id);history.replaceState(null,'','?'+new URLSearchParams({...(legacy?{revision:'1'}:{}),idea:id}));}
+  function select(id:string){setId(id);history.replaceState(null,'','?'+new URLSearchParams({...(legacy||previous?{revision:revision!}:{}),idea:id}));}
   return <main className="lab">
-    <header className="app-header"><a href="./" className="brand"><span className="brand-mark"><i/><i/><i/></span>dotfield</a><div className="header-links"><a href={legacy?'./':'?revision=1'}>{legacy?'Latest study':'First sketches'} <IconArrowUpRight size={14}/></a><Badge color="gray" variant="outline" radius="sm">Combat lab / {legacy?'01':'02'}</Badge></div></header>
+    <header className="app-header"><a href="./" className="brand"><span className="brand-mark"><i/><i/><i/></span>dotfield</a><div className="header-links"><a href={legacy?'./':previous?'?revision=1':'?revision=2&idea=roles'}>{legacy?'Latest study':previous?'First sketches':'Earlier combat test'} <IconArrowUpRight size={14}/></a><Badge color="gray" variant="outline" radius="sm">Combat lab / {legacy?'01':previous?'02':'03'}</Badge></div></header>
     <div className="workspace"><nav className="ideas" aria-label="Combat concepts"><div className="nav-heading"><span className="eyebrow">{legacy?'FIRST SKETCHES':'RULE EXPERIMENTS'}</span><span>{legacy?'04':'05'}</span></div><div className="idea-list">{options.map((item,index)=><button key={item.id} className={'idea '+(item.id===idea.id?'selected':'')} onClick={()=>select(item.id)} aria-pressed={item.id===idea.id}><item.icon size={20} stroke={1.4}/><span><strong>{item.title}</strong><small>{item.tag}</small></span><span className="number">0{index+1}</span></button>)}</div><div className="nav-note"><span className="eyebrow">NO ATTACK TAX.</span><p>Change what<br/>an army can do.</p></div></nav>
-    <section className="study"><div className="study-header"><div><span className="eyebrow">INTERACTIVE RULE SKETCH</span><h1>{idea.title}</h1></div><span className="toy-badge">Not the game</span></div><div className="rule-difference"><div><span>BEFORE</span><p>{idea.baseline}</p></div><div><span>EXPERIMENT</span><p>{idea.change}</p></div></div><Demo key={(legacy?'original-':'latest-')+idea.id}/><div className="review-question"><span className="eyebrow">THE DESIGN QUESTION</span><p>{idea.question}</p></div></section></div>
-    <footer className="footer"><span>MOCKUP / REVISION {legacy?'01':'02'}</span><p>Deterministic toy rules. No production code, attack penalties or staging caps.</p></footer>
+    <section className="study"><div className="study-header"><div><span className="eyebrow">INTERACTIVE RULE SKETCH</span><h1>{idea.title}</h1></div><span className="toy-badge">Not the game</span></div><div className="rule-difference"><div><span>BEFORE</span><p>{idea.baseline}</p></div><div><span>EXPERIMENT</span><p>{idea.change}</p></div></div><Demo key={(legacy?'original-':previous?'previous-':'latest-')+idea.id}/><div className="review-question"><span className="eyebrow">THE DESIGN QUESTION</span><p>{idea.question}</p></div></section></div>
+    <footer className="footer"><span>MOCKUP / REVISION {legacy?'01':previous?'02':'03'}</span><p>Deterministic toy rules. No production code, attack penalties or staging caps.</p></footer>
   </main>;
 }
