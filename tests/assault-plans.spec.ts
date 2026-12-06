@@ -17,6 +17,12 @@ test('real worker retains an assault through preparation, paused reload, capture
   await enemy.shouldKeepPlanAcrossPauseReload();
   await enemy.shouldCaptureWithSamePlan();
 });
+test('real worker expands independently without redirecting the main assault', async ({
+  enemy,
+}) => {
+  await enemy.openIndependentExpansion();
+  await enemy.shouldExpandWithoutRedirectingMainArmy();
+});
 test('real worker attacks an exposed flank without redirecting the main assault', async ({
   enemy,
 }) => {

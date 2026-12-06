@@ -43,6 +43,61 @@ export class AssaultPlansDriver {
       .toBe('prepare');
     this.planId = (await this.plans()).main!.id;
   }
+  async openIndependentExpansion() {
+    await this.page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await this.page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+    const territories = [
+      { id: 'army', owner: 'enemy', units: 90, x: 20, y: 30 },
+      { id: 'objective', owner: 'neutral', units: 5, x: 100, y: 30 },
+      { id: 'explorer', owner: 'enemy', units: 1, x: 200, y: 300 },
+      { id: 'expansion', owner: 'neutral', units: 10, x: 300, y: 300 },
+      { id: 'player', owner: 'player', units: 1000, x: 350, y: 450 },
+    ];
+    const opening = createSimulation(territories, { unitsPerSecond: 0 });
+    const first = choosePlannedActionWithTrace(opening);
+    expect(first.plans.main?.objectiveId).toBe('objective');
+    this.planId = first.plans.main!.id;
+    const attacking = applyAiAction(
+      { ...opening, aiPlans: { enemy: first.plans } },
+      first.action!,
+      'enemy',
+    );
+    const state = {
+      ...attacking,
+      territories: attacking.territories.map((city) =>
+        city.id === 'explorer' ? { ...city, units: 60 } : city,
+      ),
+    };
+    await this.page.goto('/tests/fixtures/round.html?passive');
+    await this.page.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), {
+      key: SAVED_GAME_KEY,
+      game: { territories, state, ai: { enemy: resolveAiBehavior('balanced') }, phase: 'running' },
+    });
+    await this.page.goto('/');
+    await this.page.clock.runFor(2000);
+  }
+  async shouldExpandWithoutRedirectingMainArmy() {
+    await expect
+      .poll(async () =>
+        (await this.saved()).state.transfers.some(
+          (transfer) =>
+            transfer.owner === 'enemy' &&
+            transfer.sourceId === 'explorer' &&
+            transfer.targetId === 'expansion',
+        ),
+      )
+      .toBe(true);
+    const main = (await this.plans()).main;
+    expect(main).toMatchObject({
+      id: this.planId,
+      objectiveId: 'objective',
+      stagingId: 'army',
+      resourceIds: ['army'],
+      expiresAtMs: 90_000,
+    });
+    expect((await this.plans()).counterattack).toBeNull();
+    expect(this.errors).toEqual([]);
+  }
   async openExposedFlank() {
     await this.page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await this.page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));

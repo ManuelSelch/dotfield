@@ -52,7 +52,11 @@ Two kinds of work are now skipped **without changing which action is chosen**:
 
 ## Decision time budget
 
-`chooseActionWithTrace` accepts `{ budgetMs, now }`. One `DecisionBudget` (see `src/game/ai/budget.ts`) is shared across ground, flight, conversion and relay-recapture enumeration and checked **before** each forecast, never inside one. On expiry each enumerator returns its best-so-far, so a decision never blocks the worker indefinitely. The worker passes `AI_DECISION_BUDGET_MS` (1500 ms); pure `chooseAction` calls stay unlimited so tests remain deterministic. A truncated decision records a `decision-budget` blocker, visible in the enemy dashboard.
+- `chooseActionWithTrace` accepts `{ budgetMs, now }`; the worker uses `AI_DECISION_BUDGET_MS` (1500 ms). Pure `chooseAction` calls remain unlimited. [Budget windows](../src/game/ai/budget.ts) share one overall deadline; unused phase time remains available to later work.
+- Persistent decisions reserve 35% for plan verification/execution. Within tactical selection, ground enumeration gets at most half the remaining time, assembly one third of what remains, flights half of what then remains, and conversions the rest. Ground gives multi-wave Relay recapture up to 20% of its own remaining window before ordinary pairs. These are computation limits, not extra commands or resources.
+- Ground pairs evaluate known threats, active Relay objectives and committed plan routes before ordinary offense and optional redistribution. Cheap distance/garrison estimates order candidates within a tier. Flights consider threatened friendly cities and hostile/neutral objectives before optional friendly supplies. Full evaluation retains original map-order score ties.
+- Each enumerator keeps its best fully evaluated action. Expiry is checked before starting another forecast, never inside one; one running forecast can overrun its window or the overall deadline. A `decision-budget` blocker records any exhausted phase, even when the overall deadline still has time. Budget pressure no longer silently hides truncated earlier phases.
+- [Budget regressions](../src/game/ai/decision-budget.test.ts) cover urgent late-map defense, assault preparation verification, useful flights/conversions after truncated logistics, deadline overrun and stable unlimited ties. These deterministic checks do not establish device latency or human difficulty.
 
 ## Assemble-then-attack
 

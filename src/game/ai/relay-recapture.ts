@@ -90,6 +90,7 @@ export function chooseRelayRecapture(
         ) / SIMULATION_STEP_MS,
       ) * SIMULATION_STEP_MS;
     const proposed = forecastBattle(plan, horizon);
+    if (budget?.expired()) return null;
     const baseline = forecastBattle(state, plan.elapsedMs - state.elapsedMs + horizon);
     if (baseline.territories.find((city) => city.id === target.id)?.owner === factionId)
       return null;
@@ -115,6 +116,7 @@ export function chooseRelayRecapture(
     }
     // Follow-ups cost actual decision time. A plan that arrives after the
     // holder's winning threshold is rejected by the same terminal physics.
+    if (budget?.expired()) return null;
     plan = forecastBattle(plan, config.decisionIntervalMs);
   }
   return null;

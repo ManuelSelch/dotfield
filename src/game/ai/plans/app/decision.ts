@@ -135,6 +135,7 @@ export function decidePlans(
   preparation: AssemblyPreparation | undefined,
   budget: DecisionBudget,
   decisionIntervalMs: number,
+  candidatesComplete = true,
 ): { action: AiAction | null; plans: FactionPlans } {
   const previous = previousFactionPlans(state, factionId);
   if (
@@ -146,7 +147,16 @@ export function decidePlans(
   let main = advancePlan(previous.main, state, factionId);
   let counterattack = advancePlan(previous.counterattack, state, factionId);
   let preparationVerified = false;
-  const ordered = [...candidates].sort((a, b) => b.score - a.score);
+  const cityIndex = new Map(state.territories.map((city, index) => [city.id, index]));
+  const actionIndex = (action: AiAction) =>
+    action.type === 'convert'
+      ? state.territories.length ** 2 * 2 + cityIndex.get(action.cityId)!
+      : (action.type === 'airlift' ? state.territories.length ** 2 : 0) +
+        cityIndex.get(action.sourceId)! * state.territories.length +
+        cityIndex.get(action.targetId)!;
+  const ordered = [...candidates].sort(
+    (a, b) => b.score - a.score || actionIndex(a) - actionIndex(b),
+  );
   const counterReserved = reservations(counterattack);
   const availableAttack = (candidate: AiAction) =>
     offensive(candidate) &&
@@ -211,7 +221,12 @@ export function decidePlans(
         );
       if (feasible) action = { ...preparation.order, type: 'ground' };
       else if (feasible === false) main = cancel(main, state, 'infeasible');
-    } else if (main.phase !== 'secure' && !pending(state, main, factionId) && !budget.expired())
+    } else if (
+      main.phase !== 'secure' &&
+      !pending(state, main, factionId) &&
+      candidatesComplete &&
+      !budget.expired()
+    )
       main = cancel(main, state, 'infeasible');
   }
 
@@ -250,7 +265,7 @@ export function decidePlans(
       action = counterAction;
       counterattack = { ...counterattack, phase: 'execute' };
     } else if (counterattack.phase === 'secure') action = counterAction;
-    else if (!pending(state, counterattack, factionId) && !budget.expired())
+    else if (candidatesComplete && !pending(state, counterattack, factionId) && !budget.expired())
       counterattack = cancel(counterattack, state, 'infeasible');
   }
   // Independent neutral expansion uses only already forecast-evaluated actions,

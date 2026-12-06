@@ -22,5 +22,5 @@
 ## Verification and limits
 
 - [Lifecycle/counterattack tests](../src/game/ai/plans/app/decision.test.ts), [saved identity](../src/game/ai/plans/domain/persistence.test.ts), [worker parity](../src/game/ai/worker.test.ts), [async lifecycle](../src/board/start-board.test.ts), [real worker journey](../tests/assault-plans.spec.ts).
-- Tactical candidate enumeration and plan forecasts share the worker's existing time budget. Forecasts are bounded but a running forecast is not preempted.
+- Tactical candidate enumeration and plan forecasts share the worker's overall deadline, with time reserved for plan verification. A truncated candidate set is not evidence that an existing main/counterattack plan is infeasible; missing actions leave it waiting until a complete evaluation, an explicit preparation failure, resource/objective loss or its unchanged timeout. Score ties retain original map/action order, not prioritized enumeration order. Forecasts are bounded but a running forecast is not preempted.
 - Plans are heuristic, use known orders only and may be invalidated by new opposition. Human difficulty/quality, real iPhone performance and long-session balance remain playtesting questions; tests do not establish an unbeatable opponent.

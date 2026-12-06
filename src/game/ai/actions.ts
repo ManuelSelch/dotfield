@@ -20,7 +20,12 @@ import {
 import type { CityType, FactionId, SimulationState } from '@/game/types';
 
 import { chooseAssembly, type AssemblyConstraint, type AssemblyPreparation } from './assembly';
-import { createBudget, type DecisionBudget, type DecisionOptions } from './budget';
+import {
+  createBudget,
+  type DecisionBudget,
+  type DecisionOptions,
+  type DecisionWindow,
+} from './budget';
 import { DEFAULT_AI, type AiConfig } from './config';
 import { chooseOrder, getBaseline, type BaselineForecasts } from './decision';
 import { newlyDeniedRoutes } from './defender-strategy';
@@ -85,6 +90,16 @@ function chooseFlight(
 ): AiAction | null {
   const distances = frontlineDistances(state, factionId);
   let best: AiAction | null = null;
+  let bestIndex = Infinity;
+  const targetPriority = (target: SimulationState['territories'][number]) =>
+    target.owner === factionId && incomingThreat(state, target.id, factionId)
+      ? 0
+      : target.id === state.relay?.cityId && target.owner !== factionId
+        ? 1
+        : target.owner !== factionId
+          ? 2
+          : 3;
+  const targets = [...state.territories].sort((a, b) => targetPriority(a) - targetPriority(b));
   for (const source of state.territories) {
     if (budget?.expired()) break;
     if (source.owner !== factionId) continue;
@@ -102,7 +117,7 @@ function chooseFlight(
       trace?.block('source-has-order', 'airlift', { cityId: source.id });
       continue;
     }
-    for (const target of state.territories) {
+    for (const target of targets) {
       if (budget?.expired()) break;
       if (target.id === source.id) continue;
       const launched = launchAircraft(state, source.id, target.id, factionId);
@@ -126,6 +141,7 @@ function chooseFlight(
         ),
       );
       const baseline = getBaseline(baselines, state, horizon);
+      if (budget?.expired()) break;
       const proposed = forecastBattle(launched, horizon);
       // Even if the target would fall eventually, losing the home destroys the
       // remaining cargo. Never score a flight as a ground army that survives it.
@@ -159,7 +175,13 @@ function chooseFlight(
       }
       const order = { ...evaluation.order, type: 'airlift' as const };
       trace?.consider(order, order.score);
-      if (!best || order.score > best.score) best = order;
+      const index =
+        state.territories.indexOf(source) * state.territories.length +
+        state.territories.indexOf(target);
+      if (!best || order.score > best.score || (order.score === best.score && index < bestIndex)) {
+        best = order;
+        bestIndex = index;
+      }
     }
   }
   return best;
@@ -192,7 +214,7 @@ function chooseConversion(
   conversionPenalty = 0,
   baselines: BaselineForecasts = new Map(),
   optionalRoles = true,
-  budget?: DecisionBudget,
+  budget?: DecisionWindow,
 ): AiAction | null {
   const owned = state.territories.filter((c) => c.owner === factionId);
   const producers = owned.filter((c) => cityType(c) === 'production');
@@ -245,6 +267,7 @@ function chooseConversion(
             supply?.kind === 'reinforce' && supply.targetId === city.id
               ? dispatchUnits(converted, supply.sourceId, supply.targetId, factionId)
               : converted;
+          if (budget?.expired()) break;
           const prepared = forecastBattle(supplied, AIRCRAFT_PREPARATION_MS);
           // A conversion must enable an actual successful flight, not merely see a
           // mountain. This includes preparation, target growth and home-loss risk.
@@ -271,8 +294,10 @@ function chooseConversion(
         const converted = convertCity(state, city.id, 'artillery', factionId);
         if (converted !== state) {
           const horizon = grid(Math.max(10_000, knownHorizon(state)));
-          const baseline = getBaseline(baselines, state, horizon),
-            proposed = forecastBattle(converted, horizon);
+          if (budget?.expired()) break;
+          const baseline = getBaseline(baselines, state, horizon);
+          if (budget?.expired()) break;
+          const proposed = forecastBattle(converted, horizon);
           const damage = baseline.territories.reduce((sum, target) => {
             if (target.owner === factionId || target.owner === 'neutral') return sum;
             const after = proposed.territories.find((city) => city.id === target.id)!;
@@ -309,8 +334,10 @@ function chooseConversion(
         if (threats.length) {
           const converted = convertCity(state, city.id, 'watchtower', factionId);
           const horizon = grid(Math.max(5_000, Math.min(10_000, knownHorizon(state))));
-          const baseline = getBaseline(baselines, state, horizon),
-            proposed = forecastBattle(converted, horizon);
+          if (budget?.expired()) break;
+          const baseline = getBaseline(baselines, state, horizon);
+          if (budget?.expired()) break;
+          const proposed = forecastBattle(converted, horizon);
           const before = baseline.transfers
             .filter((transfer) => transfer.owner !== factionId)
             .reduce((sum, transfer) => sum + transfer.units, 0);
@@ -369,6 +396,7 @@ function chooseConversion(
       continue;
     }
     const horizon = grid(Math.max(30_000, knownHorizon(state)));
+    if (budget?.expired()) break;
     const proposed = forecastBattle(converted, horizon);
     if (proposed.territories.find((c) => c.id === city.id)?.owner !== factionId) {
       trace?.block('conversion-forecast-fails', 'conversion', { cityId: city.id });
@@ -395,7 +423,7 @@ function selectAction(
   factionId: FactionId,
   trace?: AiDecisionTraceCollector,
   options?: DecisionOptions,
-  sharedBudget?: DecisionBudget,
+  sharedBudget?: DecisionWindow,
   assemblyConstraint?: AssemblyConstraint,
   onPreparation?: (preparation: AssemblyPreparation) => void,
 ) {
@@ -409,10 +437,18 @@ function selectAction(
   }
   const budget = sharedBudget ?? createBudget(options);
   const baselines: BaselineForecasts = new Map();
-  const direct = chooseOrder(state, config, factionId, trace, baselines, budget);
+  const direct = chooseOrder(state, config, factionId, trace, baselines, budget.portion(0.5));
   const assembly = budget.expired()
     ? null
-    : chooseAssembly(state, config, factionId, trace, budget, assemblyConstraint, onPreparation);
+    : chooseAssembly(
+        state,
+        config,
+        factionId,
+        trace,
+        budget.portion(1 / 3),
+        assemblyConstraint,
+        onPreparation,
+      );
   // A feasible direct attack/expansion is never delayed by assembly; assembly can
   // still replace a lower-value economic reinforcement.
   const offense = direct?.kind === 'attack' || direct?.kind === 'expand';
@@ -457,7 +493,7 @@ function selectAction(
   let bestPriority = ground?.score ?? Number.NEGATIVE_INFINITY;
   const flight = budget.expired()
     ? null
-    : chooseFlight(state, config, factionId, trace, baselines, budget);
+    : chooseFlight(state, config, factionId, trace, baselines, budget.portion(0.5));
   if (flight && (!best || flight.score > bestPriority)) {
     best = flight;
     bestPriority = flight.score;
@@ -486,7 +522,6 @@ function selectAction(
     best = conversion;
     bestPriority = conversionPriority;
   }
-  if (budget.expired()) trace?.block('decision-budget', 'decision');
   return { action: best, priority: bestPriority, priorityOverride: false } as const;
 }
 
@@ -505,7 +540,9 @@ export function chooseActionWithTrace(
   options?: DecisionOptions,
 ) {
   const trace = new AiDecisionTraceCollector();
-  const result = selectAction(state, config, factionId, trace, options);
+  const budget = createBudget(options);
+  const result = selectAction(state, config, factionId, trace, options, budget);
+  if (budget.expired() || budget.truncated()) trace.block('decision-budget', 'decision');
   return {
     action: result.action,
     trace: trace.finish(result.action, {
@@ -533,7 +570,7 @@ export function choosePlannedActionWithTrace(
     factionId,
     trace,
     options,
-    budget,
+    budget.portion(0.65),
     main,
     (proposal) => {
       preparation = proposal;
@@ -549,8 +586,9 @@ export function choosePlannedActionWithTrace(
     preparation,
     budget,
     config.decisionIntervalMs,
+    !budget.truncated(),
   );
-  if (budget.expired()) trace.block('decision-budget', 'decision');
+  if (budget.expired() || budget.truncated()) trace.block('decision-budget', 'decision');
   return {
     ...result,
     trace: trace.finish(result.action, {

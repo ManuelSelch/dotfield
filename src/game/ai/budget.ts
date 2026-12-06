@@ -9,12 +9,37 @@ export interface DecisionBudget {
   readonly expired: () => boolean;
 }
 
-/** One deadline shared by every enumerator in a decision. Checked before a
- * forecast starts, never inside one, so a forecast always completes. */
-export function createBudget(options?: DecisionOptions): DecisionBudget {
+export interface DecisionWindow extends DecisionBudget {
+  /** Spend at most this fraction of the remaining time; unused time stays available. */
+  readonly portion: (fraction: number) => DecisionWindow;
+  /** Any exhausted phase in this decision, even if the overall deadline remains. */
+  readonly truncated: () => boolean;
+}
+
+/** Child windows reserve time for later phases without extending the decision's
+ * deadline. Forecasts are not preempted, so one running forecast can overrun it. */
+export function createBudget(options?: DecisionOptions): DecisionWindow {
   const budgetMs = options?.budgetMs;
-  if (budgetMs === undefined || !Number.isFinite(budgetMs)) return { expired: () => false };
+  const bounded = budgetMs !== undefined && Number.isFinite(budgetMs);
   const now = options?.now ?? (() => performance.now());
-  const deadline = now() + Math.max(0, budgetMs);
-  return { expired: () => now() >= deadline };
+  let truncated = false;
+  const window = (deadline: number): DecisionWindow => ({
+    expired: () => {
+      const expired = bounded && now() >= deadline;
+      truncated ||= expired;
+      return expired;
+    },
+    portion: (fraction) => {
+      if (!bounded) return window(Infinity);
+      const start = now();
+      return window(
+        Math.min(
+          deadline,
+          start + Math.max(0, deadline - start) * Math.max(0, Math.min(1, fraction)),
+        ),
+      );
+    },
+    truncated: () => truncated,
+  });
+  return window(bounded ? now() + Math.max(0, budgetMs) : Infinity);
 }
