@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 
 import { HistoryDriver } from './driver/history-driver';
 
@@ -38,6 +38,23 @@ test('canceled native sharing leaves unsent logs visible', async ({ history }) =
   await history.openHistory();
   await history.cancelNativeSharing();
   await history.shouldShowMatches(1);
+});
+test('post-round note field stays touch-readable so mobile Safari does not zoom', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  const history = new HistoryDriver(page);
+  await history.openResult('victory');
+  const note = page.getByRole('textbox', { name: 'Note', exact: true });
+  expect(
+    parseFloat(await note.evaluate((el) => getComputedStyle(el).fontSize)),
+  ).toBeGreaterThanOrEqual(16);
+  await context.close();
 });
 for (const result of ['victory', 'defeat'] as const)
   test(`post-${result} note is saved automatically and retained in History`, async ({

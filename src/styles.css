@@ -40,6 +40,14 @@ body {
   height: 100%;
   overflow: hidden;
 }
+/* iOS Safari zooms the page when a focused input renders below 16px. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
 .field-viewport canvas:focus {
   outline: none;
 }
