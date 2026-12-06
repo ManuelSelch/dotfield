@@ -20,6 +20,7 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       'Saved history is unavailable. Export recoverable logs before clearing browser data. Logging is not durable.';
   }
   const listeners = new Set<() => void>();
+  const lastAiDiagnostic = new Map<string | null, number>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let size = JSON.stringify(snapshot.logs).length;
   function publish() {
@@ -80,11 +81,22 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       }, 1000);
   }
   function event(event: GameEvent) {
-    // History is a tactical timeline, not a per-five-unit transport trace.
-    // Keep commands and captures; batch traffic otherwise dominates the storage budget.
-    if (event.kind === 'departure' || event.kind === 'arrival') return;
+    // Commands already describe successful actions. Keep a periodic diagnostic,
+    // every wait and abnormal outcome, not three lifecycle events per AI turn.
+    if (event.kind === 'departure' || event.kind === 'arrival' || event.kind === 'ai-request')
+      return;
+    if (
+      event.kind === 'ai-applied' &&
+      (event.data.outcome === 'applied' || event.data.outcome === 'no-command')
+    )
+      return;
     const log = active();
     if (!log || log.coverage.status !== 'recording') return;
+    if (event.kind === 'ai-decision' && event.data.action) {
+      const previous = lastAiDiagnostic.get(event.factionId);
+      if (previous !== undefined && event.atMs - previous < 30_000) return;
+      lastAiDiagnostic.set(event.factionId, event.atMs);
+    }
     const copy = structuredClone(event);
     if (size + JSON.stringify(copy).length > MAX_CHARACTERS - 4096) {
       failure('Log storage limit reached. Export logs, then delete them. Logging interrupted.');
@@ -155,6 +167,10 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
         existing.coverage.status !== 'interrupted'
       ) {
         snapshot.activeId = existing.matchId;
+        lastAiDiagnostic.clear();
+        for (const event of existing.events)
+          if (event.kind === 'ai-decision' && event.data.action)
+            lastAiDiagnostic.set(event.factionId, event.atMs);
         publish();
         return;
       }
@@ -191,6 +207,7 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
         sent: false,
         revision: 0,
       };
+      lastAiDiagnostic.clear();
       snapshot = { ...snapshot, activeId: id, logs: [log, ...snapshot.logs] };
       flush();
       publish();

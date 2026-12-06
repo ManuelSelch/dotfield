@@ -83,30 +83,173 @@ describe('local match history', () => {
     expect(log.result?.status).toBe('victory');
     expect(JSON.parse(saved)[0].events).toEqual(log.events);
   });
-  it.each([
-    'match-start',
-    'command',
-    'capture',
-    'conversion',
-    'ai-request',
-    'ai-decision',
-    'ai-applied',
-    'ai-error',
-    'ai-dropped',
-  ])('retains tactical and diagnostic events: %s', (kind) => {
+  it.each(['match-start', 'command', 'capture', 'conversion', 'ai-error', 'ai-dropped'])(
+    'retains tactical and diagnostic events: %s',
+    (kind) => {
+      store.start({ map: 'one' });
+      const event = {
+        atMs: 100,
+        kind,
+        origin: 'simulation' as const,
+        factionId: 'player',
+        data: { detail: 'preserved' },
+      };
+
+      store.event(event);
+      store.flush();
+
+      expect(JSON.parse(saved)[0].events).toEqual([{ ...event, seq: 1 }]);
+    },
+  );
+  it('samples successful AI diagnostics per faction while preserving commands and failures', () => {
     store.start({ map: 'one' });
-    const event = {
-      atMs: 100,
-      kind,
-      origin: 'simulation' as const,
-      factionId: 'player',
-      data: { detail: 'preserved' },
+    const decision = (atMs: number, factionId = 'enemy', action: unknown = { type: 'ground' }) =>
+      store.event({
+        atMs,
+        kind: 'ai-decision',
+        origin: 'ai',
+        factionId,
+        data: { action, decisionId: `decision-${atMs}` },
+      });
+
+    decision(1000);
+    decision(2000);
+    decision(2000, 'enemy-2');
+    decision(3000, 'enemy', null);
+    decision(31_000);
+    for (const outcome of ['applied', 'no-command', 'rejected', 'inactive'])
+      store.event({
+        atMs: 32_000,
+        kind: 'ai-applied',
+        origin: 'ai',
+        factionId: 'enemy',
+        data: { outcome },
+      });
+    store.event({ atMs: 33_000, kind: 'ai-request', origin: 'ai', factionId: 'enemy', data: {} });
+    store.event({
+      atMs: 33_000,
+      kind: 'command',
+      origin: 'ai',
+      factionId: 'enemy',
+      data: { accepted: true },
+    });
+
+    const events = store.getSnapshot().logs[0].events;
+    expect(
+      events.filter((event) => event.kind === 'ai-decision').map((event) => event.atMs),
+    ).toEqual([1000, 2000, 3000, 31_000]);
+    expect(
+      events.filter((event) => event.kind === 'ai-applied').map((event) => event.data.outcome),
+    ).toEqual(['rejected', 'inactive']);
+    expect(events.some((event) => event.kind === 'ai-request')).toBe(false);
+    expect(events.at(-1)?.kind).toBe('command');
+    expect(events.map((event) => event.seq)).toEqual(events.map((_, index) => index + 1));
+  });
+  it('keeps three busy six-minute matches below the warning budget', () => {
+    for (let match = 0; match < 3; match++) {
+      store.start({ map: 'river' });
+      for (let turn = 0; turn < 270; turn++) {
+        const atMs = turn * 1300;
+        const decisionId = `00000000-0000-4000-8000-000000000001-${turn}`;
+        const action = {
+          type: 'ground',
+          sourceId: 'city-1',
+          targetId: 'city-23',
+          kind: 'reinforce',
+          score: 78.9,
+        };
+        store.event({
+          atMs,
+          kind: 'ai-request',
+          origin: 'ai',
+          factionId: 'enemy',
+          data: { decisionId, evaluatedAtMs: atMs },
+        });
+        store.event({
+          atMs,
+          kind: 'ai-decision',
+          origin: 'ai',
+          factionId: 'enemy',
+          data: {
+            decisionId,
+            evaluatedAtMs: atMs,
+            returnedAtMs: atMs,
+            workerLatencyMs: 1500,
+            action,
+            rationale: {
+              viableCount: 14,
+              blockedCount: 330,
+              blockers: Array.from({ length: 14 }, () => ({
+                reason: 'forecast-cannot-capture',
+                count: 25,
+                scope: 'route',
+              })),
+            },
+          },
+        });
+        for (const origin of ['ai', 'player', 'player'] as const)
+          store.event({
+            atMs,
+            kind: 'command',
+            origin,
+            factionId: origin === 'ai' ? 'enemy' : 'player',
+            data: {
+              commandId: `00000000-0000-4000-8000-000000000002-${turn}`,
+              decisionId: origin === 'ai' ? decisionId : null,
+              action,
+              mission: 'reinforce',
+              accepted: true,
+              reason: null,
+              transferIds: [1, 2, 3, 4, 5, 6, 7],
+              replacedTransferIds: [],
+              tripId: null,
+            },
+          });
+        store.event({
+          atMs,
+          kind: 'ai-applied',
+          origin: 'ai',
+          factionId: 'enemy',
+          data: { decisionId, outcome: 'applied', appliedAtMs: atMs },
+        });
+      }
+      store.event({
+        atMs: 360_000,
+        kind: 'match-result',
+        origin: 'simulation',
+        factionId: 'player',
+        data: { status: 'victory', winner: 'player', reason: 'conquest' },
+      });
+    }
+
+    expect(store.getSnapshot().warning).toBe('');
+    expect(saved.length).toBeLessThan(1_200_000);
+    expect(store.getSnapshot().logs.every((log) => log.coverage.complete)).toBe(true);
+    expect(
+      store
+        .getSnapshot()
+        .logs.every((log) => log.events.filter((event) => event.kind === 'command').length === 810),
+    ).toBe(true);
+  });
+  it('resumes AI diagnostic sampling from persisted events', () => {
+    store.start({ map: 'one' });
+    const decision = {
+      atMs: 1000,
+      kind: 'ai-decision',
+      origin: 'ai' as const,
+      factionId: 'enemy',
+      data: { action: { type: 'ground' } },
     };
+    store.event(decision);
+    const checkpoint = store.checkpoint(2000)!;
+    store.dispose();
+    store = createHistoryStore(storage, 'test-version');
+    store.start({ map: 'one' }, 2000, checkpoint, true);
 
-    store.event(event);
-    store.flush();
+    store.event({ ...decision, atMs: 3000 });
+    store.event({ ...decision, atMs: 31_000 });
 
-    expect(JSON.parse(saved)[0].events).toEqual([{ ...event, seq: 1 }]);
+    expect(store.getSnapshot().logs[0].events.map((event) => event.atMs)).toEqual([1000, 31_000]);
   });
   it('resumes a checkpoint after omitted batch traffic without creating partial coverage', () => {
     store.start({ map: 'one' });
