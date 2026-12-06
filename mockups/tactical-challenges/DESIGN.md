@@ -1,17 +1,19 @@
-# Tactical challenges
-- Revision: 01. Status: in review. No implementation approval.
-- Goal: compare five distinct tactical premises while retaining Dotfield's cream, teal, terracotta and territory-map language.
-- Scope: challenge picker, authored opening maps, two approaches per challenge, decision arrows and illustrative consequence snapshots.
-- Desktop: scenario rail, battlefield and tactical brief. Mobile: horizontal scenario picker, battlefield, then brief. No production navigation changes are approved.
-- Interactions: switch challenge, choose approach A/B, step Opening → Decision → Consequence, reset. URL preserves scenario, stage and plan.
-- Links: `?scenario=race`, `?scenario=breakthrough`, `?scenario=comeback`, `?scenario=knife-fight`, `?scenario=third-party`; optional `&stage=Consequence&plan=1`.
-- All maps, arrows, garrisons, scores and consequences are fake authored snapshots, not simulation results. Arrows describe a sequence, not simultaneous legal commands; Knife Fight's first branch depicts an interception.
-- The workbench is a review surface, not a proposal for an in-game tutorial sidebar or preselected player orders.
-- Race uses immediate activation and 60 cumulative Relay seconds. Its 18-second score is illustrative.
-- Comeback's decision/consequence occurs after normal aircraft preparation. An opening Airfield does not imply immediate flight.
-- Breakthrough uses the existing paired-city river-crossing model. Defender starting charges are not simulated.
-- Third Party's enemy targeting is illustrative; current utility AI does not guarantee enemy-versus-enemy fighting.
-- No persistence, production game imports, real AI, balance claims, custom enemy activation or new combat rules.
-- Shared workspace adds React/Mantine/Tabler/Agentation and a React Vite plugin; earlier mockups are preserved.
-- Review questions: Which premises suggest genuinely different plans? Is each dilemma readable on the map? Which three deserve playable prototypes?
-- Human review and explicit approval outstanding. HTTP/module checks are not browser rendering or interaction verification.
+# Two-front rule studies
+- Revision: 02. Status: in review. No production implementation approval.
+- Goal: examine whether changing offensive costs changes strategy, rather than dressing up the existing troop-economy loop.
+- User feedback: scenario variety did not address snowballing; bridges, Airfields and Defensive Network already provide regional value without changing the dominant strategy. New regional bonuses are excluded.
+- Three studies: Mobilization, Local capacity, and their combination. Same two-front field, 240 player mobile troops, 120 enemy troops; enemy allocations remain static at 60 per front.
+- Compare Current / Proposed without changing allocation. Sliders assign 0–120 troops per sustained offensive; the remainder of the 240 stays in reserve. Presets: one front (120/0), both (120/120), hold back (40/40).
+- Capacity hypothesis: 40 locally active troops per bridgehead; overflow waits in rear staging and is retained, not destroyed. Current rules allow all assigned troops to accumulate locally.
+- Mobilization hypothesis: each front has two 1-troop/s support cities. Output falls linearly from 100% to 25% as sustained commitment rises from 0 to 120 troops. At 120/120 total output is 1/s instead of 4/s. Reserves have no cost; staging counts as committed.
+- Support links are assigned per front for this diagram, not a proposed new city role or regional bonus.
+- An allocation represents a sustained offensive, not merely a parked garrison. Production restores immediately when commitment is withdrawn in this arithmetic study. A real rule needs an agreed commitment lifetime and redeployment behavior.
+- All numeric penalties/capacities are placeholders, not approved balance. No upkeep currency, automatic attrition or erased overflow.
+- Map shows active/staged armies and per-city output. Support-city garrisons are omitted; factory glyphs denote production, not existing double-production Factory attachments.
+- Desktop: rule rail, map, controls. Mobile: horizontal rule picker, map, then controls. Keyboard-accessible sliders; no browser automation used.
+- Preserved first study: [earlier scenarios](SCENARIOS.md), reachable with `?study=scenarios`. These are reference material, not accepted gameplay solutions.
+- Direct states: `?mechanic=mobilization&rules=proposed&west=120&east=120`; `?mechanic=capacity&rules=current&west=120&east=120`; `?mechanic=combined&rules=proposed&west=40&east=40`.
+- Limitations: no combat, AI, production-cap scheduling, travel, casualty replacement, future armies or victory calculation. Baseline 4/s represents uncapped production potential, not a claim that full current cities keep growing. Enemy economy/constraints are not modeled; a playable rule would apply symmetrically.
+- Capacity alone may merely delay a larger army; production penalties may reward waiting or still be affordable for a leader. The mockup makes those weaknesses explicit, not solved.
+- Review question: does any constraint suggest a genuinely different plan, or only slower execution of the same strategy?
+- Approval: none. Visual/interaction review and any subsequent playable-rule specification remain outstanding.

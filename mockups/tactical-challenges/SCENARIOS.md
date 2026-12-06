@@ -1,0 +1,17 @@
+# Tactical challenges
+- Revision: 01. Status: preserved reference, superseded by the rule study in [DESIGN.md](DESIGN.md). No implementation approval.
+- Goal: compare five distinct tactical premises while retaining Dotfield's cream, teal, terracotta and territory-map language.
+- Scope: challenge picker, authored opening maps, two approaches per challenge, decision arrows and illustrative consequence snapshots.
+- Desktop: scenario rail, battlefield and tactical brief. Mobile: horizontal scenario picker, battlefield, then brief. No production navigation changes are approved.
+- Interactions: switch challenge, choose approach A/B, step Opening → Decision → Consequence, reset. URL preserves scenario, stage and plan.
+- Links: `?study=scenarios&scenario=race`, `?study=scenarios&scenario=breakthrough`, `?study=scenarios&scenario=comeback`, `?study=scenarios&scenario=knife-fight`, `?study=scenarios&scenario=third-party`; optional `&stage=Consequence&plan=1`.
+- All maps, arrows, garrisons, scores and consequences are fake authored snapshots, not simulation results. Arrows describe a sequence, not simultaneous legal commands; Knife Fight's first branch depicts an interception.
+- The workbench is a review surface, not a proposal for an in-game tutorial sidebar or preselected player orders.
+- Race uses immediate activation and 60 cumulative Relay seconds. Its 18-second score is illustrative.
+- Comeback's decision/consequence occurs after normal aircraft preparation. An opening Airfield does not imply immediate flight.
+- Breakthrough uses the existing paired-city river-crossing model. Defender starting charges are not simulated.
+- Third Party's enemy targeting is illustrative; current utility AI does not guarantee enemy-versus-enemy fighting.
+- No persistence, production game imports, real AI, balance claims, custom enemy activation or new combat rules.
+- Shared workspace adds React/Mantine/Tabler/Agentation and a React Vite plugin; earlier mockups are preserved.
+- Review questions: Which premises suggest genuinely different plans? Is each dilemma readable on the map? Which three deserve playable prototypes?
+- Human review and explicit approval outstanding. HTTP/module checks are not browser rendering or interaction verification.

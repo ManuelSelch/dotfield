@@ -1,9 +1,9 @@
 import { IconBuildingFactory2, IconPlane, IconShield, IconBroadcast } from '@tabler/icons-react';
 import type { City, Owner, Scenario } from './scenarios';
 
-const colors: Record<Owner, string> = {player:'#267c72',enemy:'#bd624e',neutral:'#a5afa0',rival:'#7967a1'};
+export const colors: Record<Owner, string> = {player:'#267c72',enemy:'#bd624e',neutral:'#a5afa0',rival:'#7967a1'};
 const roles = {factory:IconBuildingFactory2,airfield:IconPlane,defender:IconShield,relay:IconBroadcast};
-function region(city: City, cities: City[]) {
+export function region(city: City, cities: City[]) {
   let polygon = [[0,0],[360,0],[360,480],[0,480]];
   for (const other of cities) {
     if (other.id === city.id) continue;
