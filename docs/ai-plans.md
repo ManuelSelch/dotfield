@@ -9,6 +9,7 @@
 - Actual execution issues one normal action per existing decision cadence. No synchronized arrivals, teleports, future player orders, resource bonuses or Relay placement changes.
 - A known emergency or active hostile Relay recapture can interrupt without replacing the main objective. Committed contributors are not spent on unrelated optional conversion/redistribution.
 - Counterattacks use one unreserved source against a forecast-feasible opponent city with observable outgoing troops. They run only when no main-plan action is ready, retain their own short deadline, and do not steal the main army/objective. There is no inferred player intention or omniscient future command access.
+- While the main plan is active, independent neutral expansion can use an already forecast-evaluated tactical candidate only when neither plan has an action ready. Both endpoints must be outside both active plans' contributors, staging cities and objectives. It creates no extra persistent plan and leaves objectives, staging, contributors and deadlines unchanged; hostile attacks still require the limited-counterattack policy.
 
 ## Boundaries and extension
 

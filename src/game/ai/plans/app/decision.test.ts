@@ -1,10 +1,16 @@
 import { expect, it } from 'vitest';
 
-import { applyAiAction, choosePlannedActionWithTrace } from '@/game/ai/actions';
+import {
+  applyAiAction,
+  chooseActionWithTrace,
+  choosePlannedActionWithTrace,
+  type AiAction,
+} from '@/game/ai/actions';
 import { resolveAiBehavior } from '@/game/ai/behaviors';
 import { DEFAULT_AI } from '@/game/ai/config';
 import { forecastBattle, forecastCallCount, resetForecastCalls } from '@/game/ai/forecast';
 import { decidePlans } from '@/game/ai/plans/app/decision';
+import type { AssaultPlan } from '@/game/ai/plans/domain/types';
 import { isFactionPlans } from '@/game/ai/plans/domain/validation';
 import { createAircraft } from '@/game/aircraft';
 import { dispatchUnits } from '@/game/dispatch';
@@ -36,6 +42,246 @@ it('retains a capture objective and committed source when another target becomes
   expect(second.action).toMatchObject({ targetId: 'objective' });
 });
 
+function expansionBoard(phase: 'prepare' | 'execute' | 'secure'): SimulationState {
+  const initial = createSimulation(
+    [
+      { id: 'army', owner: 'enemy', units: 90, x: 0, y: 0 },
+      { id: 'objective', owner: 'neutral', units: 5, x: 80, y: 0 },
+      { id: 'explorer', owner: 'enemy', units: 1, x: 300, y: 300 },
+      { id: 'expansion', owner: 'neutral', units: 10, x: 400, y: 300 },
+      { id: 'opponent', owner: 'player', units: 1000, x: 600, y: 600 },
+    ],
+    { unitsPerSecond: 0 },
+  );
+  const first = choosePlannedActionWithTrace(initial);
+  expect(first.action).toMatchObject({ sourceId: 'army', targetId: 'objective' });
+  const attacking = applyAiAction(initial, first.action!, 'enemy');
+  const main: AssaultPlan = {
+    ...first.plans.main!,
+    phase,
+    secureSinceMs: phase === 'secure' ? 0 : null,
+  };
+  return {
+    ...attacking,
+    aiPlans: { enemy: { main, counterattack: null } },
+    transfers: phase === 'secure' ? [] : attacking.transfers,
+    territories: attacking.territories.map((city) =>
+      city.id === 'explorer'
+        ? { ...city, units: 60 }
+        : phase === 'secure' && city.id === 'objective'
+          ? { ...city, owner: 'enemy', units: 1 }
+          : city,
+    ),
+  };
+}
+
+it.each(['prepare', 'execute', 'secure'] as const)(
+  'allows real forecast-evaluated independent neutral expansion while the main plan is in %s',
+  (phase) => {
+    const state = expansionBoard(phase);
+    expect(isFactionPlans(state.aiPlans!.enemy)).toBe(true);
+    expect(chooseActionWithTrace(state).action).toMatchObject({
+      sourceId: 'explorer',
+      targetId: 'expansion',
+      kind: 'expand',
+    });
+
+    const result = choosePlannedActionWithTrace(state);
+
+    expect(result.action).toMatchObject({
+      sourceId: 'explorer',
+      targetId: 'expansion',
+      kind: 'expand',
+    });
+    expect(result.plans).toEqual(state.aiPlans!.enemy);
+    const expanded = forecastBattle(applyAiAction(state, result.action!, 'enemy'), 20_000);
+    expect(expanded.territories.find((city) => city.id === 'expansion')?.owner).toBe('enemy');
+  },
+);
+
+it('does not expand when the independent army cannot capture the neutral city', () => {
+  const state = expansionBoard('execute');
+  const defended = {
+    ...state,
+    territories: state.territories.map((city) =>
+      city.id === 'expansion' ? { ...city, units: 1000 } : city,
+    ),
+  };
+
+  const result = choosePlannedActionWithTrace(defended);
+
+  expect(result.action).toBeNull();
+  expect(result.plans).toEqual(state.aiPlans!.enemy);
+});
+
+it('keeps a ready main-plan attack ahead of independent neutral expansion', () => {
+  const state = expansionBoard('execute');
+  const ready = {
+    ...state,
+    transfers: [],
+    territories: state.territories.map((city) =>
+      city.id === 'army' ? { ...city, units: 90 } : city,
+    ),
+  };
+
+  const result = choosePlannedActionWithTrace(ready);
+
+  expect(result.action).toMatchObject({ sourceId: 'army', targetId: 'objective' });
+  expect(result.plans).toEqual(state.aiPlans!.enemy);
+});
+
+it('never treats an unexposed hostile city as independent neutral expansion', () => {
+  const state = expansionBoard('execute');
+  const hostile = {
+    ...state,
+    territories: state.territories.map((city) =>
+      city.id === 'expansion' ? { ...city, owner: 'player' } : city,
+    ),
+  };
+  expect(chooseActionWithTrace(hostile).action).toMatchObject({
+    sourceId: 'explorer',
+    targetId: 'expansion',
+    kind: 'attack',
+  });
+
+  const result = choosePlannedActionWithTrace(hostile);
+
+  expect(result.action).toBeNull();
+  expect(result.plans).toEqual(state.aiPlans!.enemy);
+});
+
+function counterExpansionBoard(): SimulationState {
+  const state = expansionBoard('execute');
+  const extended = {
+    ...state,
+    territories: [
+      ...state.territories,
+      { ...state.territories[0], id: 'counter-army', units: 60, x: 800, y: 0 },
+      { ...state.territories[1], id: 'counter-objective', units: 1000, x: 900, y: 0 },
+    ],
+  };
+  const counterattack: AssaultPlan = {
+    ...state.aiPlans!.enemy.main!,
+    id: 'enemy:limited-counterattack:0:counter-objective',
+    kind: 'limited-counterattack',
+    objectiveId: 'counter-objective',
+    stagingId: 'counter-army',
+    resourceIds: ['counter-army'],
+    expiresAtMs: 15_000,
+  };
+  return dispatchUnits(
+    { ...extended, aiPlans: { enemy: { ...state.aiPlans!.enemy, counterattack } } },
+    'counter-army',
+    'counter-objective',
+    'enemy',
+  );
+}
+
+it.each([
+  ['army', 'expansion'],
+  ['objective', 'expansion'],
+  ['counter-army', 'expansion'],
+  ['counter-objective', 'expansion'],
+  ['explorer', 'objective'],
+  ['explorer', 'counter-objective'],
+])('never expands using reserved endpoints %s → %s', (sourceId, targetId) => {
+  const state = counterExpansionBoard();
+  expect(isFactionPlans(state.aiPlans!.enemy)).toBe(true);
+  const candidate: AiAction = { type: 'ground', kind: 'expand', sourceId, targetId, score: 100 };
+
+  const result = decidePlans(
+    state,
+    'enemy',
+    candidate,
+    false,
+    [candidate],
+    undefined,
+    { expired: () => false },
+    1800,
+  );
+
+  expect(result.action).toBeNull();
+  expect(result.plans).toEqual(state.aiPlans!.enemy);
+});
+
+it('selects an evaluated independent expansion behind a higher-scoring reserved tactic', () => {
+  const state = counterExpansionBoard();
+  const reserved: AiAction = {
+    type: 'ground',
+    kind: 'expand',
+    sourceId: 'counter-army',
+    targetId: 'expansion',
+    score: 200,
+  };
+  const independent: AiAction = {
+    type: 'ground',
+    kind: 'expand',
+    sourceId: 'explorer',
+    targetId: 'expansion',
+    score: 100,
+  };
+
+  const result = decidePlans(
+    state,
+    'enemy',
+    reserved,
+    false,
+    [reserved, independent],
+    undefined,
+    { expired: () => false },
+    1800,
+  );
+
+  expect(result.action).toEqual(independent);
+  expect(result.plans).toEqual(state.aiPlans!.enemy);
+});
+
+it.each([false, true])(
+  'keeps a ready counterattack ahead of expansion (emergency %s)',
+  (emergency) => {
+    const state = counterExpansionBoard();
+    const previous = state.aiPlans!.enemy;
+    const ready = {
+      ...state,
+      aiPlans: {
+        enemy: {
+          ...previous,
+          counterattack: { ...previous.counterattack!, phase: 'prepare' as const },
+        },
+      },
+    };
+    const expansion: AiAction = {
+      type: 'ground',
+      kind: 'expand',
+      sourceId: 'explorer',
+      targetId: 'expansion',
+      score: 200,
+    };
+    const counter: AiAction = {
+      type: 'ground',
+      kind: 'attack',
+      sourceId: 'counter-army',
+      targetId: 'counter-objective',
+      score: 100,
+    };
+
+    const result = decidePlans(
+      ready,
+      'enemy',
+      counter,
+      emergency,
+      [expansion, counter],
+      undefined,
+      { expired: () => false },
+      1800,
+    );
+
+    expect(result.action).toEqual(counter);
+    expect(result.plans.main).toEqual(previous.main);
+    expect(result.plans.counterattack?.expiresAtMs).toBe(previous.counterattack?.expiresAtMs);
+  },
+);
+
 function assemblyBoard(): SimulationState {
   return createSimulation([
     { id: 'staging', owner: 'enemy', units: 50, x: 180, y: 300 },
@@ -46,6 +292,38 @@ function assemblyBoard(): SimulationState {
     { id: 'objective', owner: 'neutral', units: 240, x: 180, y: 160 },
   ]);
 }
+
+it.each([false, true])(
+  'allows independent expansion only when no real preparation order is ready (supplies pending %s)',
+  (waiting) => {
+    const initial = assemblyBoard();
+    const config = resolveAiBehavior('aggressive');
+    const first = choosePlannedActionWithTrace(initial, config);
+    expect(first.plans.main?.phase).toBe('prepare');
+    let state: SimulationState = {
+      ...initial,
+      aiPlans: { enemy: first.plans },
+      territories: [
+        ...initial.territories,
+        { ...initial.territories[0], id: 'explorer', units: 60, x: 700, y: 600 },
+        { ...initial.territories[5], id: 'expansion', units: 10, x: 800, y: 600 },
+      ],
+    };
+    if (waiting)
+      for (const sourceId of first.plans.main!.resourceIds)
+        if (sourceId !== first.plans.main!.stagingId)
+          state = dispatchUnits(state, sourceId, first.plans.main!.stagingId, 'enemy');
+
+    const result = choosePlannedActionWithTrace(state, config);
+
+    expect(result.action).toMatchObject(
+      waiting
+        ? { sourceId: 'explorer', targetId: 'expansion', kind: 'expand' }
+        : { targetId: 'staging', kind: 'reinforce' },
+    );
+    expect(result.plans).toEqual(first.plans);
+  },
+);
 
 it('prepares, executes and secures one fixed bridgehead using only real supplies', () => {
   let state = assemblyBoard();

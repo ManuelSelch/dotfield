@@ -108,6 +108,12 @@ function pending(state: SimulationState, plan: AssaultPlan, factionId: string): 
   );
 }
 
+function reservations(plan: AssaultPlan | null): ReadonlySet<string> {
+  return new Set(
+    plan && !terminalPlan(plan) ? [...plan.resourceIds, plan.objectiveId, plan.stagingId] : [],
+  );
+}
+
 function planAction(plan: AssaultPlan, candidates: readonly AiAction[]): AiAction | null {
   return (
     candidates.find(
@@ -141,11 +147,7 @@ export function decidePlans(
   let counterattack = advancePlan(previous.counterattack, state, factionId);
   let preparationVerified = false;
   const ordered = [...candidates].sort((a, b) => b.score - a.score);
-  const counterReserved = new Set(
-    counterattack && !terminalPlan(counterattack)
-      ? [...counterattack.resourceIds, counterattack.objectiveId]
-      : [],
-  );
+  const counterReserved = reservations(counterattack);
   const availableAttack = (candidate: AiAction) =>
     offensive(candidate) &&
     !counterReserved.has(candidate.sourceId) &&
@@ -213,9 +215,7 @@ export function decidePlans(
       main = cancel(main, state, 'infeasible');
   }
 
-  const reserved = new Set(
-    main && !terminalPlan(main) ? [...main.resourceIds, main.objectiveId] : [],
-  );
+  const reserved = reservations(main);
   // One genuine exposed-opponent opportunity, one source, no shared main army.
   if (!action && main && !terminalPlan(main) && !counterattack && !budget.expired()) {
     const opportunity = ordered.find(
@@ -253,7 +253,24 @@ export function decidePlans(
     else if (!pending(state, counterattack, factionId) && !budget.expired())
       counterattack = cancel(counterattack, state, 'infeasible');
   }
-  // Never spend a committed army on unrelated expansion or role conversion.
+  // Independent neutral expansion uses only already forecast-evaluated actions,
+  // after both plans have had priority. It never creates another persistent plan.
+  const counterReservations = reservations(counterattack);
+  if (!action && main && !terminalPlan(main))
+    action =
+      ordered.find(
+        (candidate) =>
+          offensive(candidate) &&
+          state.territories.some(
+            (city) => city.id === candidate.targetId && city.owner === 'neutral',
+          ) &&
+          !reserved.has(candidate.sourceId) &&
+          !reserved.has(candidate.targetId) &&
+          !counterReservations.has(candidate.sourceId) &&
+          !counterReservations.has(candidate.targetId),
+      ) ?? null;
+
+  // Never spend a committed army on unrelated redistribution or role conversion.
   const preparationOrder =
     tactical?.type === 'ground' &&
     preparation &&
@@ -261,8 +278,7 @@ export function decidePlans(
     tactical.targetId === preparation.order.targetId;
   if (!action && tactical && !offensive(tactical) && !preparationOrder) {
     const sourceId = tactical.type === 'convert' ? tactical.cityId : tactical.sourceId;
-    if (!reserved.has(sourceId) && !counterattack?.resourceIds.includes(sourceId))
-      action = tactical;
+    if (!reserved.has(sourceId) && !counterReservations.has(sourceId)) action = tactical;
   }
   return { action, plans: { main, counterattack } };
 }
