@@ -17,11 +17,11 @@
 - `initial` captures the exact opening map, roles/features, logical coordinates, faction rules/home IDs, terrain/river/Relay, AI configuration and generated setup once. No periodic snapshots or final-state dump.
 - Events carry monotonic `seq`, simulation `atMs`, `kind`, `origin` (player/ai/simulation/recorder), faction ID and typed-by-kind `data`. Pause/background time adds no gameplay time.
 - Commands record arguments, command/decision IDs, acceptance, generic rules-rejection or inactive reason, created/replaced transfer IDs and aircraft trip ID. Mission is classified from target ownership at issue time.
-- Outcomes record departures, arrivals with units/result, every committed capture (including recapture in one update), conversions/cost and match result. Transfer/trip IDs link outcomes to commands; aggregate combat is not assigned a fabricated single cause.
+- Outcomes record every committed capture (including recapture in one update), conversions/cost and match result. Per-batch departures and arrivals are deliberately omitted: five-unit transport traffic would dominate storage. Transfer/trip IDs link captures to commands; aggregate combat is not assigned a fabricated single cause.
 - AI logs request/evaluated/returned/apply times, chosen action or wait, worker latency, bounded existing blocker counts and command outcome. Alternatives are explicitly omitted. Errors/dropped work remain distinct from commands; forecasts never enter live logs.
 - `coverage` exposes start/end time, recording/finished/interrupted status, full-match completeness and known gaps. Result distinguishes a sole winner from player elimination while several enemies remain. A partial restored log never claims earlier history.
 - Notes contain text and nullable simulation-time anchor. Sent/revision metadata is local bookkeeping, omitted from exports.
-- Event-only logs support tactical timelines, not exact production/army curves, exhaustive losses, capped/idle durations, deterministic replay or counterfactual analysis.
+- Event-only logs support tactical timelines, not individual departures/arrivals, exact production/army curves, exhaustive losses, capped/idle durations, deterministic replay or counterfactual analysis.
 
 ## Ownership and durability
 

@@ -40,6 +40,97 @@ describe('local match history', () => {
       'Bridge mattered',
     );
   });
+  it('omits troop-batch noise without exhausting storage or losing the match result', () => {
+    store.start({ map: 'one' });
+    const id = store.getSnapshot().activeId!;
+
+    for (let batch = 0; batch < 10_000; batch++)
+      for (const kind of ['departure', 'arrival'])
+        store.event({
+          atMs: batch,
+          kind,
+          origin: 'simulation',
+          factionId: 'player',
+          data: { transferId: batch, sourceId: 'a', targetId: 'b', units: 5 },
+        });
+
+    expect(store.getSnapshot().logs[0].events).toEqual([]);
+    expect(store.getSnapshot().logs[0].revision).toBe(0);
+    expect(store.getSnapshot().warning).toBe('');
+    expect(store.getSnapshot().logs[0].coverage.status).toBe('recording');
+
+    store.event({
+      atMs: 10_000,
+      kind: 'capture',
+      origin: 'simulation',
+      factionId: 'player',
+      data: { cityId: 'b', oldOwner: 'enemy', newOwner: 'player', transferId: 9999 },
+    });
+    store.event({
+      atMs: 10_000,
+      kind: 'match-result',
+      origin: 'simulation',
+      factionId: 'player',
+      data: { status: 'victory', winner: 'player', reason: 'conquest' },
+    });
+
+    const log = store.selection([id]).matches[0];
+    expect(log.events.map(({ kind, seq }) => [kind, seq])).toEqual([
+      ['capture', 1],
+      ['match-result', 2],
+    ]);
+    expect(log.coverage).toMatchObject({ status: 'finished', complete: true, endMs: 10_000 });
+    expect(log.result?.status).toBe('victory');
+    expect(JSON.parse(saved)[0].events).toEqual(log.events);
+  });
+  it.each([
+    'match-start',
+    'command',
+    'capture',
+    'conversion',
+    'ai-request',
+    'ai-decision',
+    'ai-applied',
+    'ai-error',
+    'ai-dropped',
+  ])('retains tactical and diagnostic events: %s', (kind) => {
+    store.start({ map: 'one' });
+    const event = {
+      atMs: 100,
+      kind,
+      origin: 'simulation' as const,
+      factionId: 'player',
+      data: { detail: 'preserved' },
+    };
+
+    store.event(event);
+    store.flush();
+
+    expect(JSON.parse(saved)[0].events).toEqual([{ ...event, seq: 1 }]);
+  });
+  it('resumes a checkpoint after omitted batch traffic without creating partial coverage', () => {
+    store.start({ map: 'one' });
+    store.event({
+      atMs: 100,
+      kind: 'arrival',
+      origin: 'simulation',
+      factionId: 'player',
+      data: { transferId: 1, units: 5 },
+    });
+    const checkpoint = store.checkpoint(500)!;
+    store.dispose();
+
+    store = createHistoryStore(storage, 'test-version');
+    store.start({ map: 'one' }, 500, checkpoint, true);
+
+    expect(checkpoint.seq).toBe(0);
+    expect(store.getSnapshot().logs).toHaveLength(1);
+    expect(store.getSnapshot().logs[0].coverage).toMatchObject({
+      status: 'recording',
+      endMs: 500,
+      gaps: [],
+    });
+  });
   it('export is immutable and only explicit confirmation marks the exported revision sent', () => {
     store.start({ map: 'one' });
     const id = store.getSnapshot().activeId!;

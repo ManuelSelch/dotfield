@@ -80,6 +80,9 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       }, 1000);
   }
   function event(event: GameEvent) {
+    // History is a tactical timeline, not a per-five-unit transport trace.
+    // Keep commands and captures; batch traffic otherwise dominates the storage budget.
+    if (event.kind === 'departure' || event.kind === 'arrival') return;
     const log = active();
     if (!log || log.coverage.status !== 'recording') return;
     const copy = structuredClone(event);
