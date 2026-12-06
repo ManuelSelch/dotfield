@@ -4,6 +4,7 @@ import { MantineProvider, createTheme } from '@mantine/core';
 import { Agentation } from 'agentation';
 import '@mantine/core/styles.css';
 import './styles.css';
+import './history.css';
 import { RecordingMockup } from './recording-mockup';
 
 const theme = createTheme({ primaryColor: 'teal', fontFamily: 'ui-sans-serif, system-ui, sans-serif', defaultRadius: 'md' });

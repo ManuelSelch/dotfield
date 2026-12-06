@@ -1,17 +1,19 @@
-# Minimal match export
+# Match history and export
 
-- Revision: 3. Status: in review; no implementation approval yet.
-- Goal: automatic local event logging for mobile matches, one share/export button, no dashboard.
-- Contract: [CONTRACT.md](CONTRACT.md). Proposed behavior, not current-system documentation.
-- User direction: event-only logging; no manual record/start/stop buttons.
-- One 44px share action beside existing navigation below the map. No recording strip or routine status indicator.
-- Export sheet: match result/in-progress heading, Note field and editable game-time anchor when populated, Export action. No routine timestamp/status subtitle or mockup explanation paragraph; page-level mockup label and fixture filename remain. Incomplete-log errors remain explicit. Export leaves automatic logging and gameplay running.
-- Result seals the log; interrupted coverage remains exportable with a warning.
-- Existing green/cream visual language and pause/result/Home/Restart journeys retained; responsive single column.
-- Proposed navigation guard before replacing a pending log: Export, Discard or Cancel. Still requires approval.
-- Review URLs: `?state=recording|export|victory|defeat|error`.
-- Simulated: static board/clock, pause overlay, storage error, results and navigation. Export downloads a labeled fixture, not real telemetry.
-- Native sharing, persistence/recovery and real logging are not implemented. No network calls, automatic upload, replay, periodic snapshots or production changes.
-- Review: share placement, optional note, results/error state and pending-log guard.
-- Agentation: desktop bottom-right toolbar; annotate, copy Markdown batch and paste into chat.
-- Outstanding approval: event-only contract and revision 3 UI. Real-device export behavior/performance remain unverified.
+- Revision: 4. Status: in review; not approved for implementation.
+- Goal: collect event-only logs during travel; batch-share later. No manual recording controls, snapshots or analytics.
+- Home exposes History. Default list is Unsent; Sent archive is hidden until selected. Rows show date, result, duration and note.
+- Export all bundles the visible list into one JSON file. Default exports only unsent matches; archived logs can be re-exported.
+- After export request ask whether the file reached the Mac: Mark as sent or Keep unsent. Mark as sent hides those logs from the default list, but retains them locally.
+- Never mark sent automatically on download/share invocation. Cancellation/failure retains unsent status. This confirmation is intentional because delivery cannot be verified.
+- Delete all affects both Unsent and Sent and requires confirmation; no silent automatic deletion.
+- Post-match result shows Note (blank allowed), Home and Play again. Note updates automatically, editable later in match details.
+- Home/Restart do not require export/discard prompts: logs survive independently. Interrupted matches should also be retained with partial coverage.
+- Match details allow note editing and single-match export. Existing in-game export remains available.
+- Current-system production untouched. Contract: [CONTRACT.md](CONTRACT.md).
+- Review states: `?state=home|history|victory|defeat|empty|storage|recording|export|error`.
+- Mockup uses static sample matches and React memory only; reload resets changes. Export downloads explicitly labeled fixtures, not real logs. Native share/AirDrop, storage, actual recording and persistence are not implemented.
+- Home is a minimal navigation stand-in, not a redesign of production setup. Battlefield static; pause/result/navigation simulated.
+- Review: post-match note → Home → History → Export all → Mark as sent → Sent. Also empty/storage warning and destructive confirmation.
+- Agentation: bottom-right desktop toolbar, annotate elements and paste copied Markdown batch.
+- Real-device share/download, persistence/quota handling and mobile performance remain unverified. Revision 4 UI/lifecycle awaiting approval.

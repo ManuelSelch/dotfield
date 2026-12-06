@@ -1,6 +1,6 @@
 # Event log/export contract (proposed v1)
 
-- Status: revision 2 proposal, not implemented. UI: [design](DESIGN.md).
+- Status: revision 4 proposal, not implemented. UI: [design](DESIGN.md).
 - Automatic local event logging for ordinary matches; one share/export control. No start/stop controls, periodic state samples, final-state snapshot, replay or dashboard.
 
 ## Export file
@@ -33,7 +33,11 @@
 - Optional note has an editable game-time anchor defaulting to sheet-open time.
 - Share the JSON file through native file sharing when supported; otherwise download. AirDrop/Files are OS choices. Never upload automatically or claim successful delivery to the Mac.
 - Canceled/failed export leaves the log and note intact. An export request is not proof of delivery.
-- Keep one current/pending match locally. Before Home/Restart/new match replaces it, offer Export, Discard or Cancel; this proposed navigation guard requires approval.
+- Retain multiple matches locally across Home/Restart/new matches, including interrupted partial logs. Home exposes History, defaulting to unsent matches with a separate Sent archive.
+- Result screen offers a blank-allowed Note, saved automatically and editable in History. Result notes describe the match; timestamped in-match notes remain separate.
+- Batch envelope: `format: "dotfield.matches"`, `schemaVersion: 1`, `exportedAt`, `matches` containing complete single-match export objects. Default Export all includes only unsent matches; details allow single-match export.
+- After export request offer Mark as sent or Keep unsent. Only explicit confirmation archives the exact exported match IDs. Cancellation/failure never changes sent state; confirmation records user intent, not verified remote receipt.
+- Persist sent state locally outside gameplay events. Archived matches can be re-exported. Delete all removes both sent and unsent only after confirmation; no silent automatic deletion.
 - Local persistence must checkpoint log coverage with saved game progress. Do not silently join mismatched histories after reload. Restored matches without earlier events are explicitly partial.
 - Storage/quota failure must not break gameplay: retain the recoverable prefix and show an incomplete-log warning with Export. No silent truncation.
 - Use bounded event buffering/local writes; no periodic capture of game state. Reuse existing game save lifecycle rather than introducing telemetry snapshots. Exact storage integration is an implementation detail to verify.
@@ -53,5 +57,7 @@
 - Export during play gives consistent valid JSON; event logging continues and sharing cancellation loses nothing.
 - Win/loss/Relay result seals the log with the actual winner/reason.
 - Reload, quota failure and navigation preserve recoverable events or explicitly report gaps.
+- Result notes survive navigation/reload; batch export includes notes and only the selected unsent set. Explicit Mark as sent hides that set; Sent allows re-export. Canceling keeps it unsent.
+- Delete all requires confirmation and affects both lists; navigation never silently replaces logs.
 - No periodic state samples or manual recording controls exist.
 - Real-device Safari sharing/download and Mac JSON parsing remain required checks. Begin with ordinary wins/losses and short notes.

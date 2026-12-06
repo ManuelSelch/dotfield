@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ActionIcon, Button, Group, Modal, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { IconDownload, IconHome, IconPlayerPause, IconPlayerPlay, IconRefresh, IconShare } from '@tabler/icons-react';
 
+import { HistoryHome, MatchHistory, sampleMatches, type MatchEntry } from './match-history';
+
 const cities = [
   [19,18,42,'player'],[51,12,16,'neutral'],[81,22,38,'enemy'],
   [33,37,24,'player'],[67,43,12,'enemy'],[15,61,61,'player'],
@@ -20,17 +22,28 @@ function Battlefield() {
   </div>;
 }
 export function RecordingMockup() {
-  const view = new URLSearchParams(location.search).get('state') ?? 'recording';
+  const initialView = new URLSearchParams(location.search).get('state') ?? 'home';
+  const [view,setView] = useState(initialView);
+  const [matches,setMatches] = useState<MatchEntry[]>(initialView==='empty'?[]:sampleMatches);
+  function updateResultNote(value: string) {
+    setNote(value);
+    setMatches(previous=>{
+      const entry = {id:'current-result',date:'Today, 14:45',result:view==='victory'?'Victory':'Defeat',duration:'02:18',note:value};
+      return previous.some(match=>match.id===entry.id)?previous.map(match=>match.id===entry.id?entry:match):[entry,...previous];
+    });
+  }
+  function leaveResult(next: string) {
+    if (finished) updateResultNote(note);
+    setView(next); setPaused(false);
+  }
   const finished = view === 'victory' || view === 'defeat';
   const status = view==='error' ? 'interrupted' : finished ? 'finished' : 'recording';
   const [sheet,setSheet] = useState(view==='export');
-  const [navigation,setNavigation] = useState(false);
   const [paused,setPaused] = useState(false);
   const [note,setNote] = useState('');
   const [anchor,setAnchor] = useState('02:18');
   const [exported,setExported] = useState(false);
   const [exportError,setExportError] = useState(false);
-  const [notice,setNotice] = useState('');
   function exportFixture() {
     try {
       const fixture={format:'dotfield.match.mockup',schemaVersion:1,warning:'UI fixture only. No real gameplay was recorded. Not a complete contract example.',matchId:'example-match',coverage:{status,endMs:138000,complete:false},notes:note?[{gameTime:anchor,text:note}]:[]};
@@ -40,17 +53,16 @@ export function RecordingMockup() {
   }
   return <main className="stage">
     <div className="prototype-label">Match export / mockup</div>
-    <section className="game">
+    {view==='home' ? <HistoryHome onHistory={()=>setView('history')} onPlay={()=>{setView('recording');setNote('');}} count={matches.length}/> : ['history','empty','storage'].includes(view) ? <MatchHistory matches={matches} onChange={setMatches} onBack={()=>setView('home')} storageWarning={view==='storage'}/> : <section className="game">
       <header><strong>dotfield</strong><span>02:18</span><Group gap={4}>
         <ActionIcon size={40} color="#303030" radius="xl" aria-label={paused?'Resume game':'Pause game'} onClick={()=>setPaused(!paused)}>{paused?<IconPlayerPlay size={18}/>:<IconPlayerPause size={18}/>}</ActionIcon>
       </Group></header>
-      <div className="field-wrap"><Battlefield/>{(finished || paused) && <div className="game-overlay"><h1>{finished ? view==='victory'?'Victory':'Defeat':'Paused'}</h1>{!finished && <Button color="#267c72" onClick={()=>setPaused(false)}>Resume</Button>}</div>}</div>
+      <div className="field-wrap"><Battlefield/>{(finished || paused) && <div className="game-overlay"><h1>{finished ? view==='victory'?'Victory':'Defeat':'Paused'}</h1>{finished ? <div className="result-note"><Textarea label="Note" placeholder="What stood out?" autosize minRows={3} value={note} onChange={event=>updateResultNote(event.currentTarget.value)}/><Group mt="lg" justify="center"><ActionIcon aria-label="Play again" size={48} radius="xl" color="#267c72" onClick={()=>{leaveResult('recording');setNote('');}}><IconRefresh size={20}/></ActionIcon><ActionIcon aria-label="Home" size={48} radius="xl" variant="default" onClick={()=>leaveResult('home')}><IconHome size={20}/></ActionIcon></Group></div> : <Button color="#267c72" onClick={()=>setPaused(false)}>Resume</Button>}</div>}</div>
       <footer>
-        <div className="navigation"><ActionIcon variant="subtle" color="#267c72" size={44} aria-label="Share or export match log" onClick={()=>setSheet(true)}><IconShare size={20}/></ActionIcon><Group gap={4}><ActionIcon variant="default" radius="xl" size={40} aria-label="Restart match" onClick={()=>setNavigation(true)}><IconRefresh size={18}/></ActionIcon><ActionIcon variant="default" radius="xl" size={40} aria-label="Home" onClick={()=>setNavigation(true)}><IconHome size={18}/></ActionIcon></Group></div>
+        <div className="navigation"><ActionIcon variant="subtle" color="#267c72" size={44} aria-label="Share or export match log" onClick={()=>setSheet(true)}><IconShare size={20}/></ActionIcon><Group gap={4}><ActionIcon variant="default" radius="xl" size={40} aria-label="Restart match" onClick={()=>leaveResult('recording')}><IconRefresh size={18}/></ActionIcon><ActionIcon variant="default" radius="xl" size={40} aria-label="Home" onClick={()=>leaveResult('home')}><IconHome size={18}/></ActionIcon></Group></div>
       </footer>
-    </section>
-    <nav className="review-states" aria-label="Mockup review states">{['recording','export','victory','defeat','error'].map(s=><a key={s} href={`?state=${s}`} aria-current={view===s?'page':undefined}>{s}</a>)}</nav>
-    {notice && <Text size="xs" role="status">{notice}</Text>}
+    </section>}
+    <nav className="review-states" aria-label="Mockup review states">{['home','history','victory','defeat','empty','storage','recording','export','error'].map(s=><a key={s} href={`?state=${s}`} aria-current={view===s?'page':undefined}>{s}</a>)}</nav>
     <Modal opened={sheet} onClose={()=>setSheet(false)} title="Export match" centered size={380} closeButtonProps={{'aria-label':'Close export'}}>
       <Stack gap="md">
         <div className="export-summary"><strong>{finished ? view==='victory'?'Victory':'Defeat':'Match in progress'}</strong></div>
@@ -61,9 +73,6 @@ export function RecordingMockup() {
         {exported && <Text size="sm" role="status">Example download requested. No match data was recorded.</Text>}
         {exportError && <Text size="sm" c="red" role="alert">Export failed. Try again; your note is still here.</Text>}
       </Stack>
-    </Modal>
-    <Modal opened={navigation} onClose={()=>setNavigation(false)} title="Keep this match log?" centered size={360}>
-      <Stack><Text size="sm">Export before leaving, or discard the local log.</Text><Button color="#267c72" onClick={()=>{setNavigation(false);setSheet(true);}}>Export first</Button><Button color="red" variant="light" onClick={()=>{setNavigation(false);setNotice('Mockup: log discarded. Navigation is simulated.');}}>Discard log and leave</Button><Button variant="default" onClick={()=>setNavigation(false)}>Cancel</Button></Stack>
     </Modal>
   </main>;
 }
