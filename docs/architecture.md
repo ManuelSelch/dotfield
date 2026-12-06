@@ -12,9 +12,13 @@
 
 Simulation modules under `src/game/` are independent of React and Canvas. Shared board-space geometry determines movement, individual troop contacts and impact boundaries; changing rendering must not change those outcomes. [drawBoard](../src/board/draw-board.ts) projects the logical field to Canvas, while accessible React controls/descriptions expose input and game state. Resize changes projection, not simulation distances.
 
+- [Player supply routes](supply-routes.md) live in simulation state, use normal ground batches/cadence and persist with the round. They reserve 10 troops, suspend on manual override/endpoint loss/blockage, and never auto-resume. The compact route/trash control shares the existing city strip.
+
 ## AI
 
 Normal enemies share an asynchronous [worker](../src/game/ai/worker.ts). The board submits per-faction snapshots when active-time decision schedules permit, tracks pending requests and applies returned actions through the same session commands as the player. Forecasts use known orders and real physical rules, not future player input. The worker uses a best-so-far decision budget; unlimited pure evaluation is available for deterministic rule tests. See [AI policy and limits](ai-production.md) and [dashboard diagnostics](enemy-dashboard/IMPLEMENTATION.md).
+
+- [Persistent enemy plans](ai-plans.md) share tactical forecasts, own stable objective/resource IDs and keep one main assault plus at most one independent counterattack per faction. Worker plan proposals commit only while active; pause/background invalidates pending proposals without hiding their diagnostic result. Restart clears plans. Dashboard intent comes from accepted state, not inferred actions.
 
 The development MDSL prototype is opt-in. The [Blockly editor](bot-editor/IMPLEMENTATION.md) stores source independently; Custom activation remains disabled and must not be confused with the normal AI worker.
 

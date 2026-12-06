@@ -14,6 +14,8 @@ const props: CityControlsProps = {
   onConvert: () => {},
   onFly: () => {},
   onCancel: () => {},
+  routeStatus: null,
+  onRoute: () => {},
 };
 it('renders five named icon controls and accessible current-city details without a visible header', () => {
   const html = renderToStaticMarkup(createElement(CityControls, props));
@@ -29,7 +31,7 @@ it('renders five named icon controls and accessible current-city details without
 });
 it.each([
   ['preparing', '20s'],
-  ['ready', 'Ready'],
+  ['ready', 'Fly'],
   ['outbound', 'Away'],
   ['unloading', 'Unload'],
   ['returning', 'Return'],
@@ -50,11 +52,11 @@ it('shows Defender shield data and the available Fly/Cancel action', () => {
   );
   expect(defender).toContain('<small>2/3 shields</small>');
   const ready = { ...props, cityType: 'airfield' as const, planePhase: 'ready' as const };
-  expect(renderToStaticMarkup(createElement(CityControls, ready))).toContain('>Fly</button>');
+  expect(renderToStaticMarkup(createElement(CityControls, ready))).toContain('aria-label="Fly"');
   const targeted = renderToStaticMarkup(
     createElement(CityControls, { ...ready, targeting: 'fly' }),
   );
-  expect(targeted).toContain('>Cancel</button>');
+  expect(targeted).toContain('aria-label="Cancel"');
   expect(targeted).toContain('Tap any other city to fly');
   expect(targeted).not.toContain('>Fly</button>');
 });

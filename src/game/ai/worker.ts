@@ -1,6 +1,7 @@
+import type { FactionPlans } from '@/game/ai/plans/domain/types';
 import type { FactionId, SimulationState } from '@/game/types';
 
-import { chooseActionWithTrace, type AiAction } from './actions';
+import { choosePlannedActionWithTrace, type AiAction } from './actions';
 import { AI_DECISION_BUDGET_MS, type AiConfig } from './config';
 import type { AiOrder } from './score';
 import type { AiDecisionTrace } from './trace';
@@ -17,13 +18,14 @@ export interface AiWorkerResponse {
   readonly factionId: FactionId;
   readonly action: AiAction | null;
   readonly trace: AiDecisionTrace;
+  readonly plans: FactionPlans;
   /** Compatibility for ground-only coordinators. New consumers execute action. */
   readonly order: AiOrder | null;
 }
 
 self.onmessage = (event: MessageEvent<AiWorkerRequest>) => {
   const { requestId, state, factionId, config } = event.data;
-  const { action, trace } = chooseActionWithTrace(state, config, factionId, {
+  const { action, trace, plans } = choosePlannedActionWithTrace(state, config, factionId, {
     budgetMs: AI_DECISION_BUDGET_MS,
   });
   const order =
@@ -35,5 +37,12 @@ self.onmessage = (event: MessageEvent<AiWorkerRequest>) => {
           score: action.score,
         }
       : null;
-  self.postMessage({ requestId, factionId, action, trace, order } satisfies AiWorkerResponse);
+  self.postMessage({
+    requestId,
+    factionId,
+    action,
+    trace,
+    plans,
+    order,
+  } satisfies AiWorkerResponse);
 };

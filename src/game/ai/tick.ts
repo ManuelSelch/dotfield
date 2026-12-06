@@ -3,8 +3,9 @@ import { recordCommand } from '@/game/record-command';
 import type { FactionId, SimulationState } from '@/game/types';
 import { compareCodeUnits } from '@/shared/domain/compare-code-units';
 
-import { applyAiAction, chooseAction } from './actions';
+import { applyAiAction, choosePlannedActionWithTrace } from './actions';
 import type { AiConfig } from './config';
+import { planTransitions } from './plans/domain/transitions';
 
 export type AiConfigurations = Readonly<Partial<Record<FactionId, AiConfig>>>;
 const isConfig = (value: AiConfig | AiConfigurations): value is AiConfig =>
@@ -45,7 +46,15 @@ export function advanceAi(
       aiDecisionDeadlines: { ...next.aiDecisionDeadlines, [factionId]: nextDeadline },
       ...(factionId === 'enemy' ? { aiNextDecisionMs: nextDeadline } : {}),
     };
-    const action = chooseAction(next, config, factionId);
+    const { action, plans, trace } = choosePlannedActionWithTrace(next, config, factionId);
+    for (const event of planTransitions(
+      next.aiPlans?.[factionId],
+      plans,
+      next.elapsedMs,
+      factionId,
+    ))
+      emit?.(event);
+    next = { ...next, aiPlans: { ...next.aiPlans, [factionId]: plans } };
     const decisionId = `sync-${factionId}-${next.elapsedMs}`;
     emit?.({
       atMs: next.elapsedMs,
@@ -56,7 +65,12 @@ export function advanceAi(
         decisionId,
         evaluatedAtMs: next.elapsedMs,
         action,
-        rationale: null,
+        rationale: {
+          viableCount: trace.viableCount,
+          blockedCount: trace.blockedCount,
+          blockers: trace.blockers.map(({ reason, count, scope }) => ({ reason, count, scope })),
+          alternativesOmitted: true,
+        },
         controller: 'utility-sync',
       },
     });

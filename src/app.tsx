@@ -88,6 +88,8 @@ export function App({ updates }: { updates: AppUpdates }) {
             terrain: state.terrain,
             relay: state.relay,
             homeCityIds: state.homeCityIds,
+            supplyRoutes: state.supplyRoutes,
+            aiPlans: state.aiPlans,
             ai: setup?.ai,
             generated: setup?.generated,
             controller:

@@ -9,7 +9,9 @@
 - [Defender borders](defender-borders/IMPLEMENTATION.md): hostile ground transit and queue rules.
 - [Upgrade and field effects](upgrades/EFFECTS.md): implemented effects and shared mechanics.
 - [Relay](relay/IMPLEMENTATION.md): objective scoring, AI and persistence.
+- [Player supply routes](supply-routes.md): touch setup, automatic batches and suspension.
 - [Enemy AI](ai-production.md): logistics, forecasts, assembly and decision budgets.
+- [Enemy assault plans](ai-plans.md): persistent objectives, reservations, counterattacks and extension.
 - [Enemy dashboard](enemy-dashboard/IMPLEMENTATION.md): diagnostics and worker lifecycle display.
 - [Visual enemy editor](bot-editor/IMPLEMENTATION.md): authoring, storage and disabled custom activation.
 - [Development-only MDSL prototype](ai-mdsl/IMPLEMENTATION.md): experimental tree contracts and limitations.

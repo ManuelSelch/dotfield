@@ -267,6 +267,7 @@ export function FieldCanvas({
             activity={session.aiActivity}
             numbers={numbers}
             relayCityId={state.relay?.cityId}
+            plans={state.aiPlans}
             onHighlight={(ids) => setHighlightedCityIds(ids)}
             onClose={() => {
               document.getElementById('enemy-dashboard-toggle')?.focus();
@@ -299,6 +300,16 @@ export function FieldCanvas({
             onConvert={session.convert}
             onFly={() => session.target('fly')}
             onCancel={session.cancelTarget}
+            routeStatus={
+              state.supplyRoutes?.find((route) => route.sourceId === selectedCity.id)?.status ??
+              null
+            }
+            onRoute={() =>
+              state.supplyRoutes?.some((route) => route.sourceId === selectedCity.id)
+                ? session.removeRoute()
+                : session.target('route')
+            }
+            feedback={session.feedback}
           />
         ) : (
           <p className="city-action-strip__hint">

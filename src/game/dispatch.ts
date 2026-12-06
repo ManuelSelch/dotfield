@@ -11,6 +11,8 @@ export function dispatchUnits(
   targetId: string,
   faction: Faction = 'player',
   terrain?: Terrain,
+  reserve = 1,
+  maximumUnits = Infinity,
 ): SimulationState {
   if (state.roundStatus !== 'playing') return state;
   const source = state.territories.find((node) => node.id === sourceId);
@@ -26,7 +28,7 @@ export function dispatchUnits(
   const transfers = state.transfers.filter(
     (t) => t.sourceId !== sourceId || t.owner !== faction || t.elapsedMs >= 0,
   );
-  const units = source.units - 1;
+  const units = Math.min(source.units - reserve, maximumUnits);
   if (units <= 0) return state;
   const batches: Transfer[] = [];
   for (let sent = 0; sent < units; sent += BATCH_SIZE) {

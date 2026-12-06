@@ -1,0 +1,268 @@
+import type { AiAction } from '@/game/ai/actions';
+import type { AssemblyPreparation } from '@/game/ai/assembly';
+import type { DecisionBudget } from '@/game/ai/budget';
+import { incomingThreat } from '@/game/ai/mobility';
+import { feasiblePreparation } from '@/game/ai/plans/app/feasibility';
+import {
+  EMPTY_FACTION_PLANS,
+  PLAN_DEFINITIONS,
+  terminalPlan,
+  type AssaultPlan,
+  type FactionPlans,
+  type PlanKind,
+} from '@/game/ai/plans/domain/types';
+import { isFactionPlans } from '@/game/ai/plans/domain/validation';
+import type { SimulationState } from '@/game/types';
+
+export function previousFactionPlans(state: SimulationState, factionId: string): FactionPlans {
+  const previous = state.aiPlans?.[factionId];
+  return isFactionPlans(
+    previous,
+    new Set(state.territories.map((city) => city.id)),
+    state.elapsedMs,
+  )
+    ? previous
+    : EMPTY_FACTION_PLANS;
+}
+
+const offensive = (
+  action: AiAction,
+): action is Exclude<AiAction, { type: 'convert' }> & { kind: 'attack' | 'expand' } =>
+  action.type !== 'convert' && (action.kind === 'attack' || action.kind === 'expand');
+
+function createPlan(
+  state: SimulationState,
+  kind: PlanKind,
+  objectiveId: string,
+  stagingId: string,
+  resourceIds: readonly string[],
+  factionId: string,
+): AssaultPlan {
+  return {
+    id: `${factionId}:${kind}:${state.elapsedMs}:${objectiveId}`,
+    kind,
+    phase: 'prepare',
+    objectiveId,
+    stagingId,
+    resourceIds,
+    createdAtMs: state.elapsedMs,
+    updatedAtMs: state.elapsedMs,
+    expiresAtMs: state.elapsedMs + PLAN_DEFINITIONS[kind].maxDurationMs,
+    secureSinceMs: null,
+    reason: null,
+  };
+}
+
+function cancel(
+  plan: AssaultPlan,
+  state: SimulationState,
+  reason: AssaultPlan['reason'],
+): AssaultPlan {
+  return { ...plan, phase: 'cancel', reason, updatedAtMs: state.elapsedMs };
+}
+
+function advancePlan(
+  plan: AssaultPlan | null,
+  state: SimulationState,
+  factionId: string,
+): AssaultPlan | null {
+  if (!plan || terminalPlan(plan)) return null;
+  if (state.elapsedMs >= plan.expiresAtMs) return cancel(plan, state, 'timeout');
+  const objective = state.territories.find((city) => city.id === plan.objectiveId);
+  if (!objective) return cancel(plan, state, 'objective-lost');
+  if (objective.owner === factionId) {
+    const secureSinceMs = plan.secureSinceMs ?? state.elapsedMs;
+    return {
+      ...plan,
+      secureSinceMs,
+      updatedAtMs: state.elapsedMs,
+      phase:
+        !incomingThreat(state, objective.id, factionId) &&
+        state.elapsedMs - secureSinceMs >= PLAN_DEFINITIONS[plan.kind].secureMs
+          ? 'finish'
+          : 'secure',
+    };
+  }
+  if (plan.phase === 'secure') return cancel(plan, state, 'objective-lost');
+  if (state.territories.find((city) => city.id === plan.stagingId)?.owner !== factionId)
+    return cancel(plan, state, 'resources-lost');
+  return { ...plan, updatedAtMs: state.elapsedMs };
+}
+
+function pending(state: SimulationState, plan: AssaultPlan, factionId: string): boolean {
+  return (
+    state.transfers.some(
+      (transfer) =>
+        transfer.owner === factionId &&
+        plan.resourceIds.includes(transfer.sourceId) &&
+        (transfer.targetId === plan.objectiveId || transfer.targetId === plan.stagingId),
+    ) ||
+    Object.values(state.aircraft ?? {}).some(
+      (plane) =>
+        plane.owner === factionId &&
+        plane.cargo > 0 &&
+        (plane.phase === 'outbound' || plane.phase === 'unloading') &&
+        plane.targetId === plan.objectiveId &&
+        plan.resourceIds.includes(plane.homeId),
+    )
+  );
+}
+
+function planAction(plan: AssaultPlan, candidates: readonly AiAction[]): AiAction | null {
+  return (
+    candidates.find(
+      (action) =>
+        action.type !== 'convert' &&
+        action.targetId === plan.objectiveId &&
+        plan.resourceIds.includes(action.sourceId),
+    ) ?? null
+  );
+}
+
+/** Production-only policy over the same forecast-evaluated tactical candidates. */
+export function decidePlans(
+  state: SimulationState,
+  factionId: string,
+  tactical: AiAction | null,
+  emergency: boolean,
+  candidates: readonly AiAction[],
+  preparation: AssemblyPreparation | undefined,
+  budget: DecisionBudget,
+  decisionIntervalMs: number,
+): { action: AiAction | null; plans: FactionPlans } {
+  const previous = previousFactionPlans(state, factionId);
+  if (
+    state.roundStatus !== 'playing' ||
+    !state.rules.factions[factionId] ||
+    factionId === 'neutral'
+  )
+    return { action: null, plans: previous };
+  let main = advancePlan(previous.main, state, factionId);
+  let counterattack = advancePlan(previous.counterattack, state, factionId);
+  let preparationVerified = false;
+  const ordered = [...candidates].sort((a, b) => b.score - a.score);
+  const counterReserved = new Set(
+    counterattack && !terminalPlan(counterattack)
+      ? [...counterattack.resourceIds, counterattack.objectiveId]
+      : [],
+  );
+  const availableAttack = (candidate: AiAction) =>
+    offensive(candidate) &&
+    !counterReserved.has(candidate.sourceId) &&
+    !counterReserved.has(candidate.targetId);
+  const attack =
+    tactical && availableAttack(tactical) && offensive(tactical)
+      ? tactical
+      : ordered.find((candidate) => availableAttack(candidate) && offensive(candidate));
+  if (!main && attack && offensive(attack))
+    main = createPlan(
+      state,
+      'capture-hold',
+      attack.targetId,
+      attack.sourceId,
+      [attack.sourceId],
+      factionId,
+    );
+  if (
+    !main &&
+    preparation &&
+    !counterReserved.has(preparation.objectiveId) &&
+    !preparation.resourceIds.some((resource) => counterReserved.has(resource)) &&
+    !budget.expired()
+  ) {
+    preparationVerified =
+      feasiblePreparation(state, preparation, factionId, budget, decisionIntervalMs) === true;
+    if (preparationVerified)
+      main = createPlan(
+        state,
+        'capture-hold',
+        preparation.objectiveId,
+        preparation.stagingId,
+        preparation.resourceIds,
+        factionId,
+      );
+  }
+
+  // Home rescue, threatened-city relief, and an urgent Relay recapture bypass
+  // reservations without replacing the objective or resetting its deadline.
+  if (emergency) return { action: tactical, plans: { main, counterattack } };
+
+  let action: AiAction | null = null;
+  if (main && !terminalPlan(main)) {
+    action = planAction(main, ordered);
+    if (action) {
+      if (main.phase !== 'secure') main = { ...main, phase: 'execute' };
+    } else if (
+      main.phase === 'prepare' &&
+      preparation?.objectiveId === main.objectiveId &&
+      preparation.stagingId === main.stagingId &&
+      main.resourceIds.includes(preparation.order.sourceId)
+    ) {
+      const feasible =
+        preparationVerified ||
+        feasiblePreparation(
+          state,
+          { ...preparation, resourceIds: main.resourceIds },
+          factionId,
+          budget,
+          decisionIntervalMs,
+        );
+      if (feasible) action = { ...preparation.order, type: 'ground' };
+      else if (feasible === false) main = cancel(main, state, 'infeasible');
+    } else if (main.phase !== 'secure' && !pending(state, main, factionId) && !budget.expired())
+      main = cancel(main, state, 'infeasible');
+  }
+
+  const reserved = new Set(
+    main && !terminalPlan(main) ? [...main.resourceIds, main.objectiveId] : [],
+  );
+  // One genuine exposed-opponent opportunity, one source, no shared main army.
+  if (!action && main && !terminalPlan(main) && !counterattack && !budget.expired()) {
+    const opportunity = ordered.find(
+      (candidate) =>
+        offensive(candidate) &&
+        !reserved.has(candidate.sourceId) &&
+        !reserved.has(candidate.targetId) &&
+        state.territories.some(
+          (city) =>
+            city.id === candidate.targetId && city.owner !== 'neutral' && city.owner !== factionId,
+        ) &&
+        state.transfers.some(
+          (transfer) =>
+            transfer.sourceId === candidate.targetId &&
+            transfer.owner !== factionId &&
+            transfer.owner !== 'neutral',
+        ),
+    );
+    if (opportunity && offensive(opportunity))
+      counterattack = createPlan(
+        state,
+        'limited-counterattack',
+        opportunity.targetId,
+        opportunity.sourceId,
+        [opportunity.sourceId],
+        factionId,
+      );
+  }
+  if (!action && counterattack && !terminalPlan(counterattack)) {
+    const counterAction = planAction(counterattack, ordered);
+    if (counterattack.phase === 'prepare' && counterAction) {
+      action = counterAction;
+      counterattack = { ...counterattack, phase: 'execute' };
+    } else if (counterattack.phase === 'secure') action = counterAction;
+    else if (!pending(state, counterattack, factionId) && !budget.expired())
+      counterattack = cancel(counterattack, state, 'infeasible');
+  }
+  // Never spend a committed army on unrelated expansion or role conversion.
+  const preparationOrder =
+    tactical?.type === 'ground' &&
+    preparation &&
+    tactical.sourceId === preparation.order.sourceId &&
+    tactical.targetId === preparation.order.targetId;
+  if (!action && tactical && !offensive(tactical) && !preparationOrder) {
+    const sourceId = tactical.type === 'convert' ? tactical.cityId : tactical.sourceId;
+    if (!reserved.has(sourceId) && !counterattack?.resourceIds.includes(sourceId))
+      action = tactical;
+  }
+  return { action, plans: { main, counterattack } };
+}

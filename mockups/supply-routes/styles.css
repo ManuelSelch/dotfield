@@ -1,0 +1,352 @@
+:root {
+  color: #253c33;
+  background: #f6f7f3;
+  font-synthesis: none;
+  --teal: #267c72;
+  --muted: #6b776e;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible {
+  outline: 3px solid #65ad9e;
+  outline-offset: 2px;
+}
+.mock-shell {
+  width: min(100%, 450px);
+  height: 100dvh;
+  max-height: 1000px;
+  margin: auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 44px;
+  gap: 8px;
+}
+.navigation {
+  display: flex;
+  gap: 5px;
+}
+.mock-label {
+  font-size: 9px;
+  letter-spacing: 1.6px;
+  color: var(--muted);
+}
+.relay-score {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  padding: 2px 6px 6px;
+  flex: 0 0 67px;
+}
+.relay-score > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px;
+}
+.relay-score span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.relay-score strong {
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+.relay-score small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.score-track {
+  grid-column: span 2;
+  height: 4px;
+  background: #e0e5db;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.score-track i {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+.enemy-score strong {
+  color: #bd624e;
+}
+.enemy-score .score-track i {
+  background: #bd624e;
+}
+.field-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+  container-type: size;
+  background: #eef1e9;
+  border-radius: 20px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.battlefield {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 0.75));
+  height: min(100cqh, calc(100cqw / 0.75));
+  touch-action: none;
+  user-select: none;
+}
+.map-art {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.city {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  padding: 0;
+  color: white;
+  cursor: pointer;
+  touch-action: none;
+}
+.garrison {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--teal);
+  border-radius: 50%;
+}
+.enemy .garrison {
+  background: #bd624e;
+}
+.neutral .garrison {
+  background: #95a18a;
+}
+.city-number {
+  position: absolute;
+  left: 3px;
+  top: -1px;
+  color: #576c5e;
+  background: #f8faf2df;
+  border-radius: 3px;
+  font-size: 9px;
+  line-height: 12px;
+  padding: 0 2px;
+}
+.map-role {
+  position: absolute;
+  bottom: -3px;
+  right: 0;
+  color: var(--teal);
+  background: #fcfcf8;
+  border-radius: 3px;
+}
+.city.selected {
+  outline: 2px solid var(--teal);
+  outline-offset: 0;
+}
+.city.destination {
+  outline: 1px dashed #267c7299;
+}
+.supply-dot {
+  animation: supply-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes supply-pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+.route-toggle {
+  flex: 0 0 44px;
+  height: 48px;
+}
+.route-toggle .mantine-ActionIcon-icon {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.route-symbol {
+  position: relative;
+  display: inline-flex;
+}
+.route-trash-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  background: #e6f4f1;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px #e6f4f1;
+}
+.route-toggle small {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9px;
+  line-height: 11px;
+}
+.city-strip {
+  height: 66px;
+  flex: 0 0 66px;
+  border: 1px solid #dce2d8;
+  background: #fcfcf8;
+  border-radius: 12px;
+  padding: 8px 6px;
+}
+.roles {
+  display: flex;
+  gap: 2px;
+  height: 48px;
+}
+.roles > .mantine-Button-root {
+  flex: 1 1 0;
+  min-width: 44px;
+  height: 48px;
+  padding: 2px;
+  font-size: 11px;
+}
+.role-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.role-content small {
+  height: 12px;
+  line-height: 12px;
+  font-size: 10px;
+}
+.roles .mantine-Button-root[aria-pressed='true']:disabled {
+  background: var(--teal);
+  color: white;
+  border-color: var(--teal);
+}
+.target-strip {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--teal);
+  padding-left: 4px;
+}
+.target-strip > span {
+  font-size: 12px;
+  flex: 1;
+}
+.target-strip .mantine-Button-root {
+  height: 44px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.empty-strip {
+  height: 48px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.plan-panel {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  max-width: 340px;
+  margin-left: auto;
+  background: #fcfcf8fa;
+}
+.plan-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.plan-phase {
+  color: #bd624e;
+  font-size: 11px;
+}
+.plan-panel p {
+  margin: 4px 0;
+  font-size: 15px;
+}
+.plan-cities,
+.plan-panel small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.plan-panel hr {
+  border: 0;
+  border-top: 1px solid #dce2d8;
+  margin: 14px 0;
+}
+.plan-panel small {
+  display: block;
+  margin-top: 14px;
+}
+.paused {
+  position: absolute;
+  inset: 0;
+  background: #f6f7f3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+@media (min-width: 640px) {
+  .mock-shell {
+    padding-block: 20px;
+  }
+}
+@media (max-height: 600px) {
+  .mock-shell {
+    gap: 6px;
+    padding-block: 6px;
+  }
+  .relay-score {
+    flex-basis: 50px;
+  }
+  .relay-score strong {
+    font-size: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

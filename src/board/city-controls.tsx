@@ -1,4 +1,10 @@
+import { IconRoute, IconX } from '@tabler/icons-react';
 import { useId, type SyntheticEvent } from 'react';
+
+import {
+  RouteControl,
+  type RouteControlProps,
+} from '@/game/supply-routes/ui/components/route-control';
 
 import {
   cityControlsModel,
@@ -13,6 +19,9 @@ export interface CityControlsProps extends CityControlsState {
   onConvert: (type: ControlCityType) => void;
   onFly: () => void;
   onCancel: () => void;
+  routeStatus: RouteControlProps['status'];
+  onRoute: () => void;
+  feedback?: string;
 }
 function RoleIcon({ type }: { type: ControlCityType }) {
   const common = {
@@ -71,47 +80,69 @@ export function CityControls(props: CityControlsProps) {
       onPointerUp={stop}
       onClick={stop}
     >
-      <div className="city-controls__types" role="group" aria-label="Build or convert city role">
-        {CONTROL_CITY_ORDER.map((type) => {
-          const option = model.types.find((candidate) => candidate.type === type)!;
-          const accessibleName = option.current
-            ? `${option.label}, current role. ${model.status}`
-            : `Build ${option.label} for ${option.cost} troops; leave 1 behind. ${option.reason}`;
-          return (
-            <button
-              key={type}
-              type="button"
-              aria-label={accessibleName}
-              aria-pressed={option.current}
-              disabled={option.disabled}
-              aria-describedby={`${id}-${type}`}
-              title={accessibleName}
-              onClick={() => {
-                if (!option.disabled) props.onConvert(type);
-              }}
-            >
-              <RoleIcon type={type} />
-              <small>{option.current ? model.currentText : option.cost}</small>
-            </button>
-          );
-        })}
-      </div>
       {props.targeting ? (
-        <button type="button" className="city-controls__action" onClick={props.onCancel}>
-          Cancel
-        </button>
-      ) : (
-        props.cityType === 'airfield' && (
+        <>
+          <IconRoute size={22} className="mx-1 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 text-xs" role="status">
+            {props.feedback ||
+              (props.targeting === 'route'
+                ? 'Tap a friendly city'
+                : props.targeting === 'fly'
+                  ? 'Tap any other city to fly'
+                  : 'Choose a city for ground dispatch')}
+          </span>
           <button
             type="button"
-            className="city-controls__action city-controls__fly"
-            disabled={model.flyDisabled}
-            aria-describedby={`${id}-fly ${id}-status`}
-            onClick={props.onFly}
+            className="city-controls__action flex items-center justify-center"
+            aria-label="Cancel"
+            onClick={props.onCancel}
           >
-            Fly
+            <IconX size={20} aria-hidden="true" />
           </button>
-        )
+        </>
+      ) : (
+        <>
+          <div
+            className="city-controls__types"
+            role="group"
+            aria-label="Build or convert city role"
+          >
+            {CONTROL_CITY_ORDER.map((type) => {
+              const option = model.types.find((candidate) => candidate.type === type)!;
+              const flight = option.current && type === 'airfield';
+              const accessibleName = flight
+                ? 'Fly'
+                : option.current
+                  ? `${option.label}, current role. ${model.status}`
+                  : `Build ${option.label} for ${option.cost} troops; leave 1 behind. ${option.reason}`;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-label={accessibleName}
+                  aria-pressed={option.current}
+                  disabled={flight ? model.flyDisabled : option.disabled}
+                  aria-describedby={`${id}-${type}`}
+                  title={accessibleName}
+                  onClick={() => {
+                    if (flight && !model.flyDisabled) props.onFly();
+                    else if (!option.disabled) props.onConvert(type);
+                  }}
+                >
+                  <RoleIcon type={type} />
+                  <small>
+                    {option.current
+                      ? flight && !model.flyDisabled
+                        ? 'Fly'
+                        : model.currentText
+                      : option.cost}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+          <RouteControl status={props.routeStatus} onClick={props.onRoute} />
+        </>
       )}
       {CONTROL_CITY_ORDER.map((type) => (
         <span className="city-controls__sr" id={`${id}-${type}`} key={type}>

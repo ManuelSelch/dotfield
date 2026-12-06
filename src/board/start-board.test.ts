@@ -144,6 +144,7 @@ describe('worker dashboard lifecycle', () => {
           action: null,
           order: null,
           trace: new AiDecisionTraceCollector().finish(null),
+          plans: { main: null, counterattack: null },
         },
       });
     reply();
@@ -192,6 +193,7 @@ describe('worker dashboard lifecycle', () => {
         action,
         order: action,
         trace: new AiDecisionTraceCollector().finish(action),
+        plans: { main: null, counterattack: null },
       },
     });
     expect(board.onAiDecision.mock.lastCall![0]).toMatchObject({ action, outcome: 'rejected' });
@@ -204,6 +206,7 @@ describe('worker dashboard lifecycle', () => {
         action: legal,
         order: legal,
         trace: new AiDecisionTraceCollector().finish(legal),
+        plans: { main: null, counterattack: null },
       },
     });
     expect(board.onAiDecision.mock.lastCall![0]).toMatchObject({
@@ -231,6 +234,7 @@ describe('worker dashboard lifecycle', () => {
         action,
         order: action,
         trace: new AiDecisionTraceCollector().finish(action),
+        plans: { main: null, counterattack: null },
       },
     });
     expect(board.onAiDecision.mock.lastCall![0]).toMatchObject({ action, outcome: 'inactive' });
@@ -243,6 +247,70 @@ describe('worker dashboard lifecycle', () => {
     board.frame(5000);
     board.frame(7000);
     expect(worker.postMessage).toHaveBeenCalledTimes(2);
+    board.stop();
+  });
+  it('persists accepted worker plans but never applies a pre-pause result after resume', () => {
+    const { board, worker } = workerHarness();
+    const request = worker.postMessage.mock.lastCall![0];
+    const plans = {
+      main: {
+        id: 'enemy:capture-hold:centre',
+        kind: 'capture-hold' as const,
+        phase: 'prepare' as const,
+        objectiveId: 'centre',
+        stagingId: 'north',
+        resourceIds: ['north'],
+        createdAtMs: request.state.elapsedMs,
+        updatedAtMs: request.state.elapsedMs,
+        expiresAtMs: request.state.elapsedMs + 90_000,
+        secureSinceMs: null,
+        reason: null,
+      },
+      counterattack: null,
+    };
+    worker.onmessage!({
+      data: {
+        requestId: request.requestId,
+        factionId: 'enemy',
+        action: null,
+        order: null,
+        plans,
+        trace: new AiDecisionTraceCollector().finish(null),
+      },
+    });
+    expect(board.onCounts.mock.lastCall![0].aiPlans.enemy).toEqual(plans);
+    expect(board.onGameEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'ai-plan',
+        data: expect.objectContaining({ phase: 'prepare' }),
+      }),
+    );
+    board.frame(4000);
+    const pending = worker.postMessage.mock.lastCall![0];
+    board.stop.pause();
+    board.stop.resume();
+    const action = {
+      type: 'ground' as const,
+      kind: 'expand' as const,
+      sourceId: 'north',
+      targetId: 'centre',
+      score: 55,
+    };
+
+    worker.onmessage!({
+      data: {
+        requestId: pending.requestId,
+        factionId: 'enemy',
+        action,
+        order: action,
+        plans: { ...plans, main: { ...plans.main, phase: 'execute' } },
+        trace: new AiDecisionTraceCollector().finish(action),
+      },
+    });
+
+    expect(board.onCounts.mock.lastCall![0].aiPlans.enemy).toEqual(plans);
+    expect(board.onCounts.mock.lastCall![0].transfers).toHaveLength(0);
+    expect(board.onAiDecision.mock.lastCall![0].outcome).toBe('inactive');
     board.stop();
   });
   it('publishes the terminal status even inside the heartbeat throttle window', () => {
@@ -269,6 +337,7 @@ describe('worker dashboard lifecycle', () => {
         action: null,
         order: null,
         trace: new AiDecisionTraceCollector().finish(null),
+        plans: { main: null, counterattack: null },
       },
     });
     expect(board.onAiDecision).not.toHaveBeenCalled();

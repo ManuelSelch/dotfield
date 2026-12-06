@@ -1,5 +1,6 @@
 import { connectedTerritoryIds } from '@/game/connected-territories';
 import { shieldRechargeSource } from '@/game/features/network-shields';
+import { drawSupplyRoutes } from '@/game/supply-routes/ui/components/draw-routes';
 import type { SimulationState } from '@/game/types';
 
 import type { DragSelection } from './drag';
@@ -48,6 +49,7 @@ export function drawBoard(
   pixelRatio: number,
   selection: DragSelection | null = null,
   air = false,
+  selectedCityId?: string,
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx || width <= 0 || height <= 0) return;
@@ -126,6 +128,7 @@ export function drawBoard(
   drawDefenderBorders(ctx, state.territories, width, height, state.river);
   drawArtilleryCoverage(ctx, state, width, height);
   drawRelay(ctx, state, width, height);
+  drawSupplyRoutes(ctx, state, width, height, selectedCityId);
   drawTerritoryBackgrounds(ctx, state, width, height);
   drawTransfers(ctx, state, width, height);
   drawAircraft(

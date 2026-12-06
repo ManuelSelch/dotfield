@@ -1,0 +1,21 @@
+# Supply routes and enemy intent
+
+- Revision: 6. Status: approved for implementation.
+- Approval: user explicitly said “approved. implement” after revision 6 restored small directional arrowheads. Approved source preserved.
+- Goal: touch-first automatic reinforcement; preserve the existing one-tap role strip and Airfield Fly action.
+- Flow: tap an owned city → route icon → friendly destination. After creation, that same button retains the route icon with a small trash badge and removes the route immediately. Changing/restarting a route means delete then create again; no management subpanel. Cancel/Escape exits without changing the route.
+- No separate route panel or footer labels. The reserved 66px bottom strip switches between city roles and route targeting without resizing/covering the battlefield. All action hit areas remain at least 44px. Route arrows use smaller fixed-size heads and thinner lines.
+- Proposed fixed reserve: 10 troops, with no reserve label in the UI. No sliders, dialogs, long presses or new ordinary-drag gestures. One outgoing route per city; automatic normal-batch ground supply above reserve.
+- Manual drag sends all but one and suspends the source route. The route button retains a tiny pause indicator; delete and recreate to restart it. Endpoint loss suspends rather than attacking or automatically resuming after recapture.
+- Same-bank/paired-bridge restrictions are illustrated. General route legality and cycle prevention belong to production; this mock only prevents direct two-city loops.
+- Five conversion icons and one route icon fit in the existing strip. For the current Airfield, its already-selected plane icon now launches Fly (small Fly label) instead of having a separate Fly button; all other roles retain their cost/current presentation. Targeting temporarily replaces the strip; Cancel returns to roles. This interaction change requires review. No conversion, flight, Home, pause or restart capability is intentionally removed.
+- Enemy dashboard sketch: current objective, phase, contributing cities and counterattack intent. Generic prepare/execute/secure/finish/cancel lifecycle; no synchronized arrivals or Relay placement changes. Dashboard data is illustrative only.
+- States: `/supply-routes/` (selected), `?state=empty`, `?state=targeting`, `?state=active`, `?state=suspended`, `?state=lost`, `?state=airfield`.
+- Fake behavior: local React state, illustrative production and instantaneous delivery every second. No real travel, combat, AI, persistence, offline lifecycle or conversion cooldowns. Static Relay scoreboard. Reset restarts the mock.
+- Review: try create/remove/recreate, paused route recreation, ordinary drag, Airfield Fly and narrow/short layouts. Approve visual/interaction revision separately before production implementation.
+- Agreed feature direction: user approved simple touch routes and extensible enemy plans/counterattacks; coordinated arrival timing deferred. This is not yet approval of this visual revision or reserve value.
+- Revision 6: explicitly draw small directional chevrons at route endpoints, matching selected/unselected line colors; replace the SVG context-stroke marker after a user-reported missing arrowhead.
+- Revision 5: retain the route symbol and overlay a small trash badge for direct removal; do not replace it with a standalone trash icon.
+- Revision 4: remove the fixed-reserve label and management view; a route icon becomes a direct trash action when a route exists. Resume/change are intentionally replaced by delete-and-recreate, subject to approval.
+- Revision 3: remove endpoint city numbers from route management and the route toggle. Selected outgoing route (line, arrowhead and supply dot) is blue; other routes are muted. Paused routes retain dashed styling. Board city numbers remain for the existing enemy dashboard sketch.
+- Revision 2 responds to user annotations: remove footer labels; integrate/minimize route controls in the bottom strip; icon-only route action; smaller map arrows.

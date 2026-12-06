@@ -101,6 +101,7 @@ export function useBoardSession(
     convert: (type: CityType) => controller.current?.convert(type),
     target: (mode: CityTargetMode) => controller.current?.target(mode),
     cancelTarget: () => controller.current?.cancelTarget(),
+    removeRoute: () => controller.current?.removeRoute(),
     closeCity: () => controller.current?.closeCity(),
     pause: () => controller.current?.pause(),
     resume() {

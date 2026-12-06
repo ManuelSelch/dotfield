@@ -1,3 +1,4 @@
+import { isFactionPlans } from './ai/plans/domain/validation';
 import type { AiConfigurations } from './ai/tick';
 import { restoreCaptureShields } from './features/capture-shield';
 import { restoreNetworkShieldTimers, shieldRechargeSource } from './features/network-shields';
@@ -14,6 +15,7 @@ import {
   DEFENDER_SHIELD_CAPACITY,
   WATCHTOWER_FIRE_INTERVAL_MS,
 } from './settings';
+import { restoreSupplyRoutes } from './supply-routes/domain/restore';
 import { canDirectTerrainOrder } from './terrain/direct-order';
 import { createTerrain } from './terrain/terrain';
 import type { SimulationState, Territory } from './types';
@@ -289,9 +291,25 @@ export function readSavedGame(storage?: Pick<Storage, 'getItem'>): SavedGame | n
     }
     const restored = { ...normalized, ...restoreAircraft(normalized) };
     const relay = restoreRelay(restored, territories);
+    const supplyRoutes = restoreSupplyRoutes(restored);
+    if (restored.aiPlans !== undefined) {
+      if (!isObject(restored.aiPlans)) return null;
+      const ids = new Set(restored.territories.map((city) => city.id));
+      for (const [factionId, plans] of Object.entries(restored.aiPlans))
+        if (
+          !Object.hasOwn(rules.factions, factionId) ||
+          factionId === 'neutral' ||
+          !isFactionPlans(plans, ids, restored.elapsedMs)
+        )
+          return null;
+    }
     return {
       ...parsed,
-      state: cancelBlockedGroundQueues({ ...restored, ...(relay ? { relay } : {}) }),
+      state: cancelBlockedGroundQueues({
+        ...restored,
+        ...(relay ? { relay } : {}),
+        ...(supplyRoutes ? { supplyRoutes } : {}),
+      }),
     };
   } catch {
     return null;

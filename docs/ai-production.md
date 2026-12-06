@@ -1,6 +1,6 @@
 # Production-aware AI logistics
 
-The enemy uses the same 50-troop production cap, all-but-one orders and physical simulation as the player. Friendly arrivals can exceed 50. No troop bonuses, new controls or AI inspector are added.
+The enemy uses the same 50-troop production cap, all-but-one orders and physical simulation as the player. Friendly arrivals can exceed 50. No troop bonuses are added. [Persistent assault plans](ai-plans.md) now retain objectives/resources across ordinary tactical decisions; player [supply routes](supply-routes.md) are separate from AI logistics.
 
 ## Behavior
 
@@ -37,7 +37,7 @@ The enemy uses the same 50-troop production cap, all-but-one orders and physical
 
 `src/game/ai/capped-stall.test.ts` reproduces the full-Airfield deadlock, checks all behaviors, partial room, reserved supplies, a non-default faction and Relay-off compatibility, then runs 130 seconds of repeated production/decisions through consolidation above 100 and a successful attack. `tests/ai-capped-stall.spec.ts` repeats the progression through the real asynchronous worker and saved-round entry; virtual stepping waits for worker replies rather than applying stale decisions after large clock jumps.
 
-These checks establish rule behavior, not optimal play or human balance. The policy remains a deterministic heuristic with known-order forecasts; it has no long-term campaign planner, predicted enemy feints or persistent logistics-role state.
+These checks establish rule behavior, not optimal play or human balance. The policy remains a deterministic heuristic with known-order forecasts; its persistent assault plans are bounded operations, not a long-term campaign optimizer or predictions of enemy feints. See [plan lifecycle and limits](ai-plans.md).
 
 ## Decision performance
 

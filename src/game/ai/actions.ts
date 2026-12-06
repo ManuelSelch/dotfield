@@ -1,3 +1,5 @@
+import { decidePlans, previousFactionPlans } from '@/game/ai/plans/app/decision';
+import { terminalPlan } from '@/game/ai/plans/domain/types';
 import { launchAircraft } from '@/game/aircraft';
 import { cityType, convertCity } from '@/game/city-conversion';
 import { dispatchUnits } from '@/game/dispatch';
@@ -17,7 +19,7 @@ import {
 } from '@/game/settings';
 import type { CityType, FactionId, SimulationState } from '@/game/types';
 
-import { chooseAssembly } from './assembly';
+import { chooseAssembly, type AssemblyConstraint, type AssemblyPreparation } from './assembly';
 import { createBudget, type DecisionBudget, type DecisionOptions } from './budget';
 import { DEFAULT_AI, type AiConfig } from './config';
 import { chooseOrder, getBaseline, type BaselineForecasts } from './decision';
@@ -393,6 +395,9 @@ function selectAction(
   factionId: FactionId,
   trace?: AiDecisionTraceCollector,
   options?: DecisionOptions,
+  sharedBudget?: DecisionBudget,
+  assemblyConstraint?: AssemblyConstraint,
+  onPreparation?: (preparation: AssemblyPreparation) => void,
 ) {
   if (
     state.roundStatus !== 'playing' ||
@@ -402,12 +407,12 @@ function selectAction(
     trace?.block('round-not-playing', 'decision');
     return { action: null, priority: Number.NEGATIVE_INFINITY, priorityOverride: false } as const;
   }
-  const budget = createBudget(options);
+  const budget = sharedBudget ?? createBudget(options);
   const baselines: BaselineForecasts = new Map();
   const direct = chooseOrder(state, config, factionId, trace, baselines, budget);
   const assembly = budget.expired()
     ? null
-    : chooseAssembly(state, config, factionId, trace, budget);
+    : chooseAssembly(state, config, factionId, trace, budget, assemblyConstraint, onPreparation);
   // A feasible direct attack/expansion is never delayed by assembly; assembly can
   // still replace a lower-value economic reinforcement.
   const offense = direct?.kind === 'attack' || direct?.kind === 'expand';
@@ -506,6 +511,52 @@ export function chooseActionWithTrace(
     trace: trace.finish(result.action, {
       selectedPriority: result.priority,
       priorityOverride: result.priorityOverride,
+    }),
+  };
+}
+
+/** Persistent production policy; tactical public APIs above remain stateless. */
+export function choosePlannedActionWithTrace(
+  state: SimulationState,
+  config: AiConfig = DEFAULT_AI,
+  factionId: FactionId = 'enemy',
+  options?: DecisionOptions,
+) {
+  const budget = createBudget(options);
+  const trace = new AiDecisionTraceCollector();
+  const previous = previousFactionPlans(state, factionId);
+  const main = previous.main && !terminalPlan(previous.main) ? previous.main : undefined;
+  let preparation: AssemblyPreparation | undefined;
+  const tactical = selectAction(
+    state,
+    config,
+    factionId,
+    trace,
+    options,
+    budget,
+    main,
+    (proposal) => {
+      preparation = proposal;
+      trace.consider({ ...proposal.order, type: 'ground' });
+    },
+  );
+  const result = decidePlans(
+    state,
+    factionId,
+    tactical.action,
+    tactical.priorityOverride,
+    trace.evaluatedActions(),
+    preparation,
+    budget,
+    config.decisionIntervalMs,
+  );
+  if (budget.expired()) trace.block('decision-budget', 'decision');
+  return {
+    ...result,
+    trace: trace.finish(result.action, {
+      selectedPriority:
+        result.action === tactical.action ? tactical.priority : result.action?.score,
+      priorityOverride: tactical.priorityOverride || result.action !== tactical.action,
     }),
   };
 }

@@ -103,6 +103,11 @@ export class AiDecisionTraceCollector {
     if (example && bucket.examples.length < MAX_EXAMPLES_PER_BLOCKER) bucket.examples.push(example);
   }
 
+  /** Decision-local evaluated actions; never persisted as plan resources. */
+  evaluatedActions(): readonly AiAction[] {
+    return [...this.candidates.values()].map(({ action }) => action);
+  }
+
   finish(
     selected: AiAction | null,
     options: { selectedPriority?: number; priorityOverride?: boolean } = {},

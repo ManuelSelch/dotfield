@@ -133,7 +133,13 @@ export function startBoard(
   let requestId = 0;
   const pendingAi = new Map<
     number,
-    { factionId: string; decisionState: SimulationState; sentAtMs: number; evaluation: number }
+    {
+      factionId: string;
+      decisionState: SimulationState;
+      sentAtMs: number;
+      evaluation: number;
+      invalidated?: boolean;
+    }
   >();
   const evaluations = new Map<string, number>();
   const decisions = new Map<string, RecordedAiDecision>();
@@ -179,6 +185,7 @@ export function startBoard(
       window.devicePixelRatio || 1,
       selection,
       citySelection?.targeting === 'fly',
+      citySelection?.cityId,
     );
   }
   const drag = bindBoardInput(
@@ -191,7 +198,7 @@ export function startBoard(
       const pair = source && pairedCityId(source.id, state.river);
       // Keyboard restores target focus after dispatch. Do not erase a rejected
       // command's explanation with that focus-only notification.
-      if (source || !next)
+      if ((source || !next) && !citySelection?.targeting)
         options.onFeedback?.(
           citySelection?.targeting === 'fly'
             ? ''
@@ -232,16 +239,27 @@ export function startBoard(
         if (!source || source.id === targetId || !session.active) return;
         session.setHidden(document.hidden);
         const next =
-          mode === 'fly' ? session.fly(source.id, targetId) : session.dispatch(source.id, targetId);
+          mode === 'route'
+            ? session.setSupplyRoute(source.id, targetId)
+            : mode === 'fly'
+              ? session.fly(source.id, targetId)
+              : session.dispatch(source.id, targetId);
         if (next === state) {
           const destination = state.territories.find((c) => c.id === targetId);
           options.onFeedback?.(
-            (mode === 'ground' ? groundOrderFeedback(state, source, destination) : null) ??
-              'Order unavailable. Choose another target or cancel.',
+            (mode === 'route'
+              ? destination?.owner !== 'player'
+                ? 'Choose a friendly city.'
+                : (groundOrderFeedback(state, source, destination) ??
+                  'Route would form a loop. Choose another city.')
+              : mode === 'ground'
+                ? groundOrderFeedback(state, source, destination)
+                : null) ?? 'Order unavailable. Choose another target or cancel.',
           );
           return;
         }
         state = next;
+        options.onFeedback?.('');
         citySelection = { cityId: source.id, targeting: null };
         options.onCitySelection?.(citySelection);
         onState(state);
@@ -258,11 +276,12 @@ export function startBoard(
     if (
       !session.active ||
       !city ||
-      city.units < 2 ||
+      (mode !== 'route' && city.units < 2) ||
       (mode === 'fly' && state.aircraft?.[city.id]?.phase !== 'ready')
     )
       return;
     drag.cancel();
+    options.onFeedback?.('');
     citySelection = { cityId: city.id, targeting: mode };
     options.onCitySelection?.(citySelection);
     const bounds = canvas.getBoundingClientRect();
@@ -274,6 +293,7 @@ export function startBoard(
     redraw();
   }
   function cancelTarget() {
+    options.onFeedback?.('');
     if (citySelection) {
       citySelection = { ...citySelection, targeting: null };
       options.onCitySelection?.(citySelection);
@@ -384,6 +404,7 @@ export function startBoard(
       state.transfers.reduce((sum, t) => sum + t.units, 0) !==
         previous.transfers.reduce((sum, t) => sum + t.units, 0) ||
       state.captureShields !== previous.captureShields ||
+      state.supplyRoutes !== previous.supplyRoutes ||
       Object.keys(state.aircraft ?? {}).length !== Object.keys(previous.aircraft ?? {}).length ||
       Object.values(state.aircraft ?? {}).some((p) => {
         const old = previous.aircraft?.[p.homeId];
@@ -428,7 +449,7 @@ export function startBoard(
   }
   if (aiWorker) {
     aiWorker.onmessage = (event: MessageEvent<AiWorkerResponse>) => {
-      const { requestId: id, factionId, action, trace } = event.data;
+      const { requestId: id, factionId, action, trace, plans } = event.data;
       const pending = pendingAi.get(id);
       if (pending?.factionId !== factionId || !pendingAi.delete(id) || disposed) return;
       session.setHidden(document.hidden);
@@ -447,7 +468,7 @@ export function startBoard(
         },
       });
       let outcome: RecordedAiDecision['outcome'] = action ? 'inactive' : 'no-command';
-      if (action && session.active) {
+      if (action && session.active && !pending.invalidated) {
         const before = session.state;
         state = session.applyFactionAction(action, factionId, decisionId);
         outcome = state === before ? 'rejected' : 'applied';
@@ -456,6 +477,11 @@ export function startBoard(
         onState(state);
         options.onSnapshot?.(state, session.phase, true);
         redraw();
+      }
+      if (plans && session.active && !pending.invalidated) {
+        state = session.acceptFactionPlans(factionId, plans);
+        onState(state);
+        options.onSnapshot?.(state, session.phase, true);
       }
       log('ai-applied', factionId, { decisionId, outcome, appliedAtMs: session.state.elapsedMs });
       const decision = recordDecision(
@@ -489,7 +515,14 @@ export function startBoard(
     aiWorker.onmessageerror = reportWorkerError;
   }
 
+  function dropPending(reason: string) {
+    for (const [id, pending] of pendingAi) {
+      pending.invalidated = true;
+      log('ai-dropped', pending.factionId, { decisionId: `${decisionPrefix}-${id}`, reason });
+    }
+  }
   function onVisibilityChange() {
+    if (document.hidden) dropPending('background');
     cancelAnimationFrame(frameId);
     drag.cancel();
     clearCity();
@@ -539,6 +572,7 @@ export function startBoard(
           decisionId: `${decisionPrefix}-${id}`,
           reason: 'restart',
         });
+    if (action === 'pause') dropPending('pause');
     session[action]();
     if (action === 'restart') {
       pendingAi.clear();
@@ -588,6 +622,15 @@ export function startBoard(
         focusCity();
         redraw();
       }
+    },
+    removeRoute() {
+      if (disposed || !managedCity() || citySelection?.targeting) return;
+      session.setHidden(document.hidden);
+      state = session.removeSupplyRoute(citySelection!.cityId);
+      onState(state);
+      options.onSnapshot?.(state, session.phase, true);
+      focusCity();
+      redraw();
     },
     target,
     cancelTarget,

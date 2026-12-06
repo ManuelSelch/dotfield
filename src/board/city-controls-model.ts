@@ -3,7 +3,7 @@ import type { CityType } from '@/game/types';
 export type ControlCityType = CityType;
 export type ControlPlanePhase =
   'preparing' | 'ready' | 'outbound' | 'unloading' | 'returning' | 'turnaround';
-export type CityTargetMode = 'fly' | 'ground';
+export type CityTargetMode = 'fly' | 'ground' | 'route';
 export interface CityControlsState {
   name: string;
   cityType: ControlCityType;
@@ -96,7 +96,9 @@ export function cityControlsModel(state: CityControlsState) {
   const status = state.targeting
     ? state.targeting === 'fly'
       ? 'Tap any other city to fly · Cancel or Escape to exit'
-      : 'Choose a city for ground dispatch · Cancel or Escape to exit'
+      : state.targeting === 'route'
+        ? 'Tap a friendly city for automatic supply. Cancel or Escape to exit.'
+        : 'Choose a city for ground dispatch · Cancel or Escape to exit'
     : state.cityType === 'airfield'
       ? `${planeText}${state.detail ? ` · ${state.detail}` : ''}`
       : state.cityType === 'defender'

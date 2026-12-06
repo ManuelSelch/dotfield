@@ -118,6 +118,8 @@ export interface ArtilleryShot {
 }
 
 export interface SimulationState {
+  readonly supplyRoutes?: readonly import('./supply-routes/domain/types').SupplyRoute[];
+  readonly aiPlans?: Readonly<Record<string, import('./ai/plans/domain/types').FactionPlans>>;
   readonly relay?: import('./relay').RelayState;
   readonly outcome?: { readonly reason: 'relay' | 'conquest'; readonly winner?: FactionId };
   readonly aircraft?: Readonly<Record<string, Aircraft>>;

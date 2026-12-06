@@ -1,5 +1,8 @@
 import { applyAiAction, type AiAction } from './ai/actions';
 import { DEFAULT_AI, type AiConfig } from './ai/config';
+import { planTransitions } from './ai/plans/domain/transitions';
+import type { FactionPlans } from './ai/plans/domain/types';
+import { isFactionPlans } from './ai/plans/domain/validation';
 import type { AiConfigurations } from './ai/tick';
 import { createClock } from './clock';
 import type { GameEventSink, SessionObserver } from './events';
@@ -10,6 +13,11 @@ import { createRiver, type River } from './river';
 import { advanceRound, evaluateRound } from './round';
 import { createRules } from './rules';
 import { createSimulation } from './state';
+import {
+  removeSupplyRoute,
+  setSupplyRoute,
+  suspendSupplyRoute,
+} from './supply-routes/domain/routes';
 import { createTerrain } from './terrain/terrain';
 import type { Terrain } from './terrain/types';
 import type { CityType } from './types';
@@ -89,6 +97,17 @@ export function createSession(
   ) {
     const before = state;
     if (active()) state = applyAiAction(state, action, factionId);
+    if (state !== before && origin === 'player' && action.type !== 'convert') {
+      state = suspendSupplyRoute(state, action.sourceId);
+      if (state.supplyRoutes !== before.supplyRoutes)
+        emit({
+          atMs: state.elapsedMs,
+          kind: 'supply-route',
+          origin: 'player',
+          factionId,
+          data: { action: 'suspended', sourceId: action.sourceId, reason: 'manual' },
+        });
+    }
     recordCommand(
       before,
       state,
@@ -175,6 +194,33 @@ export function createSession(
       if (before.roundStatus === 'playing' && state.roundStatus !== 'playing') result();
       return state;
     },
+    setSupplyRoute(sourceId: string, targetId: string) {
+      if (!active()) return state;
+      const before = state;
+      state = setSupplyRoute(state, sourceId, targetId);
+      emit({
+        atMs: state.elapsedMs,
+        kind: 'supply-route',
+        origin: 'player',
+        factionId: 'player',
+        data: { action: 'set', sourceId, targetId, accepted: state !== before },
+      });
+      return state;
+    },
+    removeSupplyRoute(sourceId: string) {
+      if (!active()) return state;
+      const before = state;
+      state = removeSupplyRoute(state, sourceId);
+      if (state !== before)
+        emit({
+          atMs: state.elapsedMs,
+          kind: 'supply-route',
+          origin: 'player',
+          factionId: 'player',
+          data: { action: 'removed', sourceId },
+        });
+      return state;
+    },
     dispatch(sourceId: string, targetId: string) {
       return apply(
         { type: 'ground', sourceId, targetId, score: 0, kind: 'attack' },
@@ -203,6 +249,23 @@ export function createSession(
         ...(factionId === 'enemy' ? { aiNextDecisionMs: nextDeadline } : {}),
       };
       return true;
+    },
+    acceptFactionPlans(factionId: FactionId, plans: FactionPlans) {
+      if (
+        !active() ||
+        !state.rules.factions[factionId] ||
+        !isFactionPlans(plans, new Set(state.territories.map((city) => city.id)), state.elapsedMs)
+      )
+        return state;
+      for (const event of planTransitions(
+        state.aiPlans?.[factionId],
+        plans,
+        state.elapsedMs,
+        factionId,
+      ))
+        emit(event);
+      state = { ...state, aiPlans: { ...state.aiPlans, [factionId]: plans } };
+      return state;
     },
     applyFactionAction(action: AiAction, factionId: FactionId, decisionId?: string) {
       return apply(action, factionId, 'ai', decisionId);

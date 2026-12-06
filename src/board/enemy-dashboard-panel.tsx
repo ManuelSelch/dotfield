@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import type { FactionPlans } from '@/game/ai/plans/domain/types';
+import { PlanSummary } from '@/game/ai/plans/ui/components/plan-summary';
 import type { AiTraceBlockReason } from '@/game/ai/trace';
 import type { AiTraceExample } from '@/game/ai/trace';
 
@@ -12,6 +14,7 @@ interface Props {
   readonly activity: Readonly<Record<string, AiActivity>>;
   readonly numbers: ReadonlyMap<string, number>;
   readonly relayCityId?: string;
+  readonly plans?: Readonly<Record<string, FactionPlans>>;
   readonly onHighlight: (cityIds: readonly string[]) => void;
   readonly onClose: () => void;
 }
@@ -112,6 +115,7 @@ export function EnemyDashboard({
   activity,
   numbers,
   relayCityId,
+  plans,
   onHighlight,
   onClose,
 }: Props) {
@@ -176,6 +180,12 @@ export function EnemyDashboard({
                 aria-label={selected?.faction ?? factionLabel(factionId)}
               >
                 <h3>{selected?.faction ?? factionLabel(factionId)}</h3>
+                <PlanSummary
+                  plans={plans?.[factionId]}
+                  numbers={numbers}
+                  relayCityId={relayCityId}
+                  onHighlight={onHighlight}
+                />
                 <div className="enemy-dashboard__current" aria-label="Current status">
                   <span className="enemy-dashboard__label">Current status</span>
                   <strong>{status.status}</strong>

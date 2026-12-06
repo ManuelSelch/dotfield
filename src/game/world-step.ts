@@ -18,16 +18,24 @@ import {
   SIMULATION_STEP_MS,
   WATCHTOWER_FIRE_INTERVAL_MS,
 } from './settings';
+import { tickSupplyRoutes } from './supply-routes/domain/routes';
 import { trajectory } from './trajectory';
 import { advanceTravel } from './travel';
 import type { SimulationState } from './types';
 
 function physicalStep(state: SimulationState, elapsedMs: number, emit?: GameEventSink) {
   const beforeStep = state;
+  const captured = new Set<string>();
+  const observe: GameEventSink | undefined = state.supplyRoutes?.length
+    ? (event) => {
+        if (event.kind === 'capture') captured.add(String(event.data.cityId));
+        emit?.(event);
+      }
+    : emit;
   const clocked = advanceAircraftClock(advanceGrowth(state, elapsedMs), elapsedMs);
   const combat = resolveAircraftEvents(
-    resolveCombat(advanceTravel(clocked, elapsedMs, emit), emit),
-    emit,
+    resolveCombat(advanceTravel(clocked, elapsedMs, observe), observe),
+    observe,
   );
   const shielded = advanceNetworkShields(combat, elapsedMs, beforeStep);
   const physical = advanceArtillery(
@@ -35,7 +43,11 @@ function physicalStep(state: SimulationState, elapsedMs: number, emit?: GameEven
     elapsedMs,
     state,
   );
-  return state.relay ? evaluateRound(advanceRelay(beforeStep, physical)) : physical;
+  return tickSupplyRoutes(
+    state.relay ? evaluateRound(advanceRelay(beforeStep, physical)) : physical,
+    emit,
+    captured,
+  );
 }
 
 // Shared physical update for live rounds and forecasts; never issues AI orders.
@@ -52,6 +64,7 @@ export function advanceWorldStep(
   beforeStep?.(state);
   const newPhysics =
     !!state.relay ||
+    !!state.supplyRoutes?.length ||
     state.territories.some((c) =>
       ['airfield', 'defender', 'watchtower', 'artillery'].includes(c.cityType ?? 'production'),
     );

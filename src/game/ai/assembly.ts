@@ -29,6 +29,19 @@ function objectiveValue(state: SimulationState, config: AiConfig, target: Territ
   return config.attackScore;
 }
 
+export interface AssemblyPreparation {
+  readonly objectiveId: string;
+  readonly stagingId: string;
+  readonly resourceIds: readonly string[];
+  readonly order: AiOrder;
+}
+
+export interface AssemblyConstraint {
+  readonly objectiveId: string;
+  readonly stagingId: string;
+  readonly resourceIds: readonly string[];
+}
+
 /** General assemble-then-attack: pick a valuable objective no single city can
  * capture, choose the closest legal staging city, and pull troops toward it from
  * rear-most donors. Later decisions let normal attack finish the capture. */
@@ -38,6 +51,8 @@ export function chooseAssembly(
   factionId: string,
   trace?: AiDecisionTraceCollector,
   budget?: DecisionBudget,
+  constraint?: AssemblyConstraint,
+  onPreparation?: (preparation: AssemblyPreparation) => void,
 ): AiOrder | null {
   if (state.roundStatus !== 'playing') return null;
   const owned = state.territories.filter((city) => city.owner === factionId);
@@ -46,7 +61,10 @@ export function chooseAssembly(
     Math.hypot(city.x - target.x, city.y - target.y);
 
   const objectives = state.territories
-    .filter((target) => target.owner !== factionId)
+    .filter(
+      (target) =>
+        target.owner !== factionId && (!constraint || target.id === constraint.objectiveId),
+    )
     .map((target) => ({ target, value: objectiveValue(state, config, target) }))
     .filter(
       ({ target, value }) =>
@@ -66,6 +84,7 @@ export function chooseAssembly(
       .filter(
         (city) =>
           city.id !== target.id &&
+          (!constraint || city.id === constraint.stagingId) &&
           canGroundOrder(state, city, target, factionId) &&
           !incomingThreat(state, city.id, factionId) &&
           !(city.cityType === 'airfield' && airSupplyRoom(state, city, factionId) <= 0),
@@ -82,6 +101,7 @@ export function chooseAssembly(
       .filter(
         (source) =>
           source.id !== staging.id &&
+          (!constraint || constraint.resourceIds.includes(source.id)) &&
           away(source, target) > stagingDistance + 1e-6 &&
           !state.transfers.some((t) => t.sourceId === source.id && t.owner === factionId) &&
           availableUnits(state, source.id) - 1 >= config.minDispatchUnits &&
@@ -114,12 +134,19 @@ export function chooseAssembly(
       if (dispatched === state) continue;
       if (!keepsHomeReserve(state, dispatched, factionId)) continue;
       const progress = Math.min(1, potential / (target.units + 1));
-      return {
+      const order: AiOrder = {
         sourceId: donor.id,
         targetId: staging.id,
         kind: 'reinforce',
         score: value * progress,
       };
+      onPreparation?.({
+        objectiveId: target.id,
+        stagingId: staging.id,
+        resourceIds: [staging.id, ...donors.map((source) => source.id)].slice(0, 6),
+        order,
+      });
+      return order;
     }
     trace?.block('assembly-not-feasible', 'decision', { cityId: target.id });
   }
