@@ -6,10 +6,20 @@
     "dev": "vite --host 127.0.0.1"
   },
   "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "agentation": "3.1.2",
     "mistreevous": "4.3.1",
+    "typescript": "6.0.2",
     "vite": "8.3.4"
   },
   "dependencies": {
-    "blockly": "13.4.0"
+    "@mantine/core": "9.7.1",
+    "@mantine/hooks": "9.7.1",
+    "@tabler/icons-react": "3.49.0",
+    "blockly": "13.4.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   }
 }
