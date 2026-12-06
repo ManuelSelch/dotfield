@@ -1,0 +1,16 @@
+# Role battlefield
+- Revision: 01. Status: in review. Approval covers building this isolated experiment, not production implementation.
+- Agreed scope: one compact map, production, dispatch, single-role garrisons, Arrivals decide, counter combat, and a responding opponent. No Siege, shields, morale or new victory objective.
+- Seven-city route graph: two player supply cities, two neutral approaches, one enemy Bastion and two enemy supplies. Starting totals: player 80 vs enemy 96. Terrain is artwork; legal links, not arbitrary line-of-sight orders, define the two approaches.
+- Click/tap owned city, select Half or All but one, then Choose target and click a linked city. Target-list shortcuts issue the same order. Any city may be inspected; buttons have keyboard focus.
+- Starts paused; orders and role changes are allowed while paused for planning. Play runs 1 simulation second per wall second. Pause, single-step and exact Restart available. Hidden tabs pause and require manual resume; no catch-up.
+- Troop icons, counts and traveling silhouettes preserve role visibility. Role selection re-equips in place in 6s. Production and defense retain the old role until completion; source dispatch is locked during conversion.
+- Friendly arrivals trigger a role change if different. Existing jobs are neither reset nor overwritten. Traveling armies keep departure role; production uses current city role until completion.
+- Production 1/s per owned city, stops at 50; reinforcements can exceed 50. Neutrals do not produce.
+- [Experimental combat and opponent](RULES.md). Combat is deterministic arrival attrition, not the existing game's batch/collision model. Counter values, geography and starting counts are placeholders.
+- Conquest win/loss counts owned cities and launched forces; finished state freezes commands/simulation. No alternate victory rule.
+- Desktop map plus control panel; mobile map followed by controls. No browser automation or screenshots authorized.
+- Direct states: `/role-battle/` (responding enemy), `?opponent=hold` (nonattacking enemy that still produces). Switching opponent restarts.
+- No production code, project-root dependency changes, persistent saves, backend or reuse of the production simulation. Existing mockups remain available.
+- Review: Does preparing the right role create a useful choice? Are arriving conversions predictable? Can the larger opponent be outmaneuvered? Is conversion too easy?
+- Verification: TypeScript and HTTP/module serving checked; 16 role-battle model/integration checks pass, plus 28 earlier combat-lab model checks. Deterministic two-controller runs test invariants, not balance. Human gameplay/visual review and production acceptance outstanding.

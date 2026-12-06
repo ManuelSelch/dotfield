@@ -21,6 +21,8 @@
     "tactical-challenges/**/*.tsx",
     "combat-lab/**/*.ts",
     "combat-lab/**/*.tsx",
+    "role-battle/**/*.ts",
+    "role-battle/**/*.tsx",
     "vite.config.ts"
   ]
 }

@@ -1,0 +1,11 @@
+# Experimental rules
+- Troop roles: Guards beat Raiders; Raiders beat Ranged; Ranged beat Guards.
+- Each arrival resolves immediately: favorable attacker removes 2 defenders per attacker spent; unfavorable removes 1 defender per 2 attackers spent; equal trades 1:1. This differs from earlier calculators and is visible in target hints.
+- Capture requires strict excess. Ties retain the old owner at zero. Surviving captors establish their departure role and cancel the old owner's rearm job. Fractional defensive strength is rounded down in defender losses, attacker expenditures up; all troop counts remain integers.
+- A friendly arrival first joins current city strength. If a different role arrives without a running rearm job, the whole city schedules a 6s switch to that role. A running job takes precedence over all later arrivals.
+- Existing jobs complete before endpoint arrivals. Simultaneous armies resolve in stable departure-ID order.
+- Sending removes the whole chosen group immediately; no batch launching, travel collisions, retreat or in-flight redirect. Troop travel takes distance/35, rounded up to whole seconds, minimum 3s.
+- Enemy uses the same choose-role and dispatch functions. Every 3 active seconds it may issue one action: attack a locally feasible linked target or reinforce a same-role frontline from the rear. Every 12s that decision can instead re-equip toward a visible incoming/adjacent player's counter; less frequent role review avoids constant conversion loops.
+- Opponent is a small deterministic heuristic, not production AI, a planner or proof of tactical competence. It can stall, make poor decisions and lose; Hold disables commands, not production.
+- No privileged resources, instant enemy conversion or future input knowledge. Both sides share production, conversion and combat rules.
+- New troop types as equipment can turn even small reinforcement groups into large conversions. That exploit remains deliberately observable; no claim that snowballing or conversion balance is solved.
