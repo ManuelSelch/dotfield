@@ -19,6 +19,8 @@
   "include": [
     "tactical-challenges/**/*.ts",
     "tactical-challenges/**/*.tsx",
+    "combat-lab/**/*.ts",
+    "combat-lab/**/*.tsx",
     "vite.config.ts"
   ]
 }
