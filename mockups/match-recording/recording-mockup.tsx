@@ -53,12 +53,11 @@ export function RecordingMockup() {
     {notice && <Text size="xs" role="status">{notice}</Text>}
     <Modal opened={sheet} onClose={()=>setSheet(false)} title="Export match" centered size={380} closeButtonProps={{'aria-label':'Close export'}}>
       <Stack gap="md">
-        <div className="export-summary"><strong>{finished ? view==='victory'?'Victory':'Defeat':'Match in progress'}</strong><span>02:18 / {status==='recording'?'Log collected automatically':status==='finished'?'Complete match':'Partial recording'}</span></div>
+        <div className="export-summary"><strong>{finished ? view==='victory'?'Victory':'Defeat':'Match in progress'}</strong></div>
         {status==='interrupted' && <Text size="sm" c="#a34834" role="alert">Local storage is full. Log incomplete after 02:18. Export the available events.</Text>}
-        <Textarea label="Note (optional)" placeholder="Felt decided when I lost the bridge…" autosize minRows={3} value={note} onChange={e=>setNote(e.currentTarget.value)}/>
+        <Textarea label="Note" placeholder="Felt decided when I lost the bridge…" autosize minRows={3} value={note} onChange={e=>setNote(e.currentTarget.value)}/>
         {note && <TextInput label="At game time" value={anchor} onChange={e=>setAnchor(e.currentTarget.value)} placeholder="mm:ss"/>}
-        <Text size="xs" c="dimmed">Mockup: exports an example file only. In the game, Export will open sharing or download JSON.</Text>
-        <Button size="md" color="#267c72" leftSection={<IconDownload size={18}/>} onClick={exportFixture}>Export JSON</Button>
+        <Button size="md" color="#267c72" leftSection={<IconDownload size={18}/>} onClick={exportFixture}>Export</Button>
         {exported && <Text size="sm" role="status">Example download requested. No match data was recorded.</Text>}
         {exportError && <Text size="sm" c="red" role="alert">Export failed. Try again; your note is still here.</Text>}
       </Stack>
