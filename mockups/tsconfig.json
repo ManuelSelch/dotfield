@@ -23,6 +23,8 @@
     "combat-lab/**/*.tsx",
     "role-battle/**/*.ts",
     "role-battle/**/*.tsx",
+    "match-recording/**/*.ts",
+    "match-recording/**/*.tsx",
     "vite.config.ts"
   ]
 }
