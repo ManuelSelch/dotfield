@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import type { AiConfig } from '@/game/ai/config';
 import type { AiConfigurations } from '@/game/ai/tick';
+import type { SessionObserver } from '@/game/events';
 import type { River } from '@/game/river';
 import type { SessionPhase } from '@/game/session';
 import { createSimulation } from '@/game/state';
@@ -26,6 +27,7 @@ export function useBoardSession(
   river?: River,
   terrain?: Terrain,
   relay?: import('@/game/relay').RelayDefinition,
+  observer?: SessionObserver,
 ) {
   const controller = useRef<ReturnType<typeof startBoard> | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -45,6 +47,7 @@ export function useBoardSession(
     setAiActivity({});
     const board = startBoard(canvas.current, setState, territories, ai, {
       autoStart,
+      observer,
       onCitySelection: setCitySelection,
       onPhase: setPhase,
       onFeedback: setFeedback,
@@ -76,6 +79,7 @@ export function useBoardSession(
     river,
     terrain,
     relay,
+    observer,
   ]);
   function restart() {
     setAiDecisions({});
@@ -91,6 +95,8 @@ export function useBoardSession(
     aiDecisions,
     aiActivity,
     restart,
+    closeLog: () => controller.current?.closeLog(),
+    checkpoint: () => controller.current?.checkpoint(),
     replay: restart,
     convert: (type: CityType) => controller.current?.convert(type),
     target: (mode: CityTargetMode) => controller.current?.target(mode),

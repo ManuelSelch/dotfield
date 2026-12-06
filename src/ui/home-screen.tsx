@@ -16,7 +16,9 @@ export function HomeScreen({
   onReroll,
   onPlay,
   onEditLogic,
+  onHistory,
 }: {
+  onHistory?: () => void;
   onEditLogic: (enemy: string, name: string) => void;
   map: GeneratedMap;
   preferences: MatchPreferences;
@@ -64,6 +66,11 @@ export function HomeScreen({
                 onAiBehaviors={(value) => onChange({ ...preferences, aiBehaviors: value })}
               />
             </div>
+            {onHistory && (
+              <Button variant="subtle" color="#53645a" mih={44} onClick={onHistory}>
+                History
+              </Button>
+            )}
             <div className="home-play-slot">
               <Button
                 className="home-reroll"

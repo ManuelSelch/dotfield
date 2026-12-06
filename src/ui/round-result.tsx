@@ -1,5 +1,6 @@
 import { ActionIcon, Paper, Title } from '@mantine/core';
 import { IconHome, IconRefresh } from '@tabler/icons-react';
+import type { ReactNode } from 'react';
 
 import type { RoundStatus } from '@/game/types';
 
@@ -13,7 +14,9 @@ export function RoundResult({
   status,
   onReplay,
   onHome,
+  note,
 }: {
+  note?: ReactNode;
   status: RoundStatus;
   onReplay: () => void;
   onHome?: () => void;
@@ -26,12 +29,18 @@ export function RoundResult({
       role="region"
       aria-labelledby="round-result-title"
     >
-      <Paper radius="lg" p="xl" withBorder className="w-full max-w-[280px] text-center">
+      <Paper
+        radius="lg"
+        p="xl"
+        withBorder
+        className="max-h-full w-full max-w-[280px] overflow-y-auto text-center"
+      >
         <div role="status">
           <Title id="round-result-title" order={2} className="text-ink">
             {title}
           </Title>
         </div>
+        {note}
         <div className="mt-5 flex justify-center gap-3">
           <ActionIcon
             // Move keyboard focus to replay when the round finishes.

@@ -72,6 +72,7 @@ function harness(
   const onFeedback = vi.fn();
   const onAiDecision = vi.fn();
   const onAiActivity = vi.fn();
+  const onGameEvent = vi.fn();
   const stop = startBoard(canvas, onCounts, territories, ai, {
     autoStart,
     onSnapshot,
@@ -79,8 +80,10 @@ function harness(
     onFeedback,
     onAiDecision,
     onAiActivity,
+    observer: { start: vi.fn(), event: onGameEvent },
   });
   return {
+    onGameEvent,
     onAiDecision,
     onAiActivity,
     onFeedback,
@@ -127,6 +130,9 @@ describe('worker dashboard lifecycle', () => {
   it('publishes pending status before replies and counts repeated no-action results', () => {
     const { board, worker } = workerHarness();
     expect(worker.postMessage).toHaveBeenCalledOnce();
+    expect(board.onGameEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'ai-request', origin: 'ai', factionId: 'enemy' }),
+    );
     expect(board.onAiActivity.mock.lastCall![0].enemy.pendingSinceMs).toEqual(expect.any(Number));
     board.frame(2000);
     expect(worker.postMessage).toHaveBeenCalledOnce();
@@ -141,6 +147,16 @@ describe('worker dashboard lifecycle', () => {
         },
       });
     reply();
+    expect(board.onGameEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'ai-decision',
+        data: expect.objectContaining({
+          action: null,
+          evaluatedAtMs: expect.any(Number),
+          decisionId: expect.any(String),
+        }),
+      }),
+    );
     expect(board.onAiDecision.mock.lastCall![0]).toMatchObject({
       action: null,
       evaluation: 1,

@@ -5,6 +5,7 @@ import {
   resolveAircraftEvents,
 } from './aircraft';
 import { resolveCombat } from './combat';
+import type { GameEventSink } from './events';
 import { advanceArtillery } from './features/artillery';
 import { advanceNetworkShields, NETWORK_SHIELD_RECHARGE_MS } from './features/network-shields';
 import { hasSlowZones } from './features/slow-zone';
@@ -21,10 +22,13 @@ import { trajectory } from './trajectory';
 import { advanceTravel } from './travel';
 import type { SimulationState } from './types';
 
-function physicalStep(state: SimulationState, elapsedMs: number) {
+function physicalStep(state: SimulationState, elapsedMs: number, emit?: GameEventSink) {
   const beforeStep = state;
   const clocked = advanceAircraftClock(advanceGrowth(state, elapsedMs), elapsedMs);
-  const combat = resolveAircraftEvents(resolveCombat(advanceTravel(clocked, elapsedMs)));
+  const combat = resolveAircraftEvents(
+    resolveCombat(advanceTravel(clocked, elapsedMs, emit), emit),
+    emit,
+  );
   const shielded = advanceNetworkShields(combat, elapsedMs, beforeStep);
   const physical = advanceArtillery(
     advanceWatchtowers(shielded, elapsedMs, beforeStep),
@@ -40,6 +44,7 @@ export function advanceWorldStep(
   state: SimulationState,
   elapsedMs: number,
   beforeStep?: (state: SimulationState) => void,
+  emit?: GameEventSink,
 ): SimulationState {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0)
     throw new RangeError('Elapsed time must be finite and non-negative.');
@@ -55,7 +60,10 @@ export function advanceWorldStep(
     const end = state.elapsedMs + elapsedMs;
     while (state.elapsedMs < end - 1e-7 && state.roundStatus === 'playing') {
       beforeStep?.(state);
-      state = resolveAircraftEvents(state.relay ? evaluateRound(resolveCombat(state)) : state);
+      state = resolveAircraftEvents(
+        state.relay ? evaluateRound(resolveCombat(state, emit)) : state,
+        emit,
+      );
       if (state.roundStatus !== 'playing') break;
       let step = Math.min(
         end - state.elapsedMs,
@@ -84,10 +92,10 @@ export function advanceWorldStep(
       }
       // Zero-duration routes still transition at this timestamp, without advancing the clock.
       if (step <= 1e-7) {
-        state = resolveAircraftEvents(state);
+        state = resolveAircraftEvents(state, emit);
         step = Math.min(end - state.elapsedMs, 1e-7);
       }
-      state = physicalStep(state, step);
+      state = physicalStep(state, step, emit);
     }
     return state;
   }
@@ -102,10 +110,10 @@ export function advanceWorldStep(
     for (let remaining = elapsedMs; remaining > 0;) {
       beforeStep?.(state);
       const step = Math.min(remaining, SIMULATION_STEP_MS);
-      state = physicalStep(state, step);
+      state = physicalStep(state, step, emit);
       remaining -= step;
     }
     return state;
   }
-  return physicalStep(state, elapsedMs);
+  return physicalStep(state, elapsedMs, emit);
 }

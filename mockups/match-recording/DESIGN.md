@@ -1,6 +1,6 @@
 # Match history and export
 
-- Revision: 4. Status: in review; not approved for implementation.
+- Revision: 4. Status: approved for implementation by the user: “approved. implement”.
 - Goal: collect event-only logs during travel; batch-share later. No manual recording controls, snapshots or analytics.
 - Home exposes History. Default list is Unsent; Sent archive is hidden until selected. Rows show date, result, duration and note.
 - Export all bundles the visible list into one JSON file. Default exports only unsent matches; archived logs can be re-exported.
@@ -16,4 +16,4 @@
 - Home is a minimal navigation stand-in, not a redesign of production setup. Battlefield static; pause/result/navigation simulated.
 - Review: post-match note → Home → History → Export all → Mark as sent → Sent. Also empty/storage warning and destructive confirmation.
 - Agentation: bottom-right desktop toolbar, annotate elements and paste copied Markdown batch.
-- Real-device share/download, persistence/quota handling and mobile performance remain unverified. Revision 4 UI/lifecycle awaiting approval.
+- Real-device share/download, persistence/quota handling and mobile performance remain unverified. Revision 4 UI/lifecycle approved. Approved source preserved; mockup preview stopped before implementation.

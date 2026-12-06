@@ -1,4 +1,5 @@
 import { hasOpposingTransfers, resolveTravelCollisions } from './collisions';
+import type { GameEventSink } from './events';
 import { hasSlowZones } from './features/slow-zone';
 import { launchBatches } from './launch';
 import { SIMULATION_STEP_MS } from './settings';
@@ -7,7 +8,11 @@ import type { SimulationState, Transfer } from './types';
 
 export { transferPosition } from './movement';
 
-export function advanceTravel(state: SimulationState, elapsedMs: number): SimulationState {
+export function advanceTravel(
+  state: SimulationState,
+  elapsedMs: number,
+  emit?: GameEventSink,
+): SimulationState {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0)
     throw new RangeError('Elapsed time must be finite and non-negative.');
   if (elapsedMs === 0 || state.roundStatus !== 'playing' || state.transfers.length === 0)
@@ -18,14 +23,18 @@ export function advanceTravel(state: SimulationState, elapsedMs: number): Simula
       hasOpposingTransfers(state) || hasSlowZones(state)
         ? Math.min(remaining, SIMULATION_STEP_MS)
         : remaining;
-    state = travelStep(state, step);
+    state = travelStep(state, step, emit);
     remaining -= step;
   }
   return state;
 }
 
-function travelStep(state: SimulationState, elapsedMs: number): SimulationState {
-  state = launchBatches(state, elapsedMs);
+function travelStep(
+  state: SimulationState,
+  elapsedMs: number,
+  emit?: GameEventSink,
+): SimulationState {
+  state = launchBatches(state, elapsedMs, emit);
   const variable = hasSlowZones(state);
   const motions = new Map(
     state.transfers.map((t) => [t.id, trajectory(t, elapsedMs, variable ? state : undefined)]),

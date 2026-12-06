@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { FieldCanvas } from './board/field-canvas';
 import { generateMap, enemyIds, newMapSeed } from './board/generate-map';
+import type { SessionObserver } from './game/events';
 import {
   normalizeMatchPreferences,
   readMatchPreferences,
@@ -12,6 +13,10 @@ import {
 import { clearSavedGame, readSavedGame, writeSavedGame } from './game/persistence';
 import { createSnapshotSaver } from './game/snapshot-saver';
 import { compileRoundSetup, type RoundSetup } from './game/upgrades/compile';
+import { createHistoryStore } from './match-history/app/history-store';
+import { localHistory } from './match-history/infra/local-history';
+import { HistoryScreen } from './match-history/ui/containers/history-screen';
+import { LiveLogControls, ResultNote } from './match-history/ui/containers/live-log';
 import type { AppUpdates } from './pwa/app-updates';
 import { AppHeader } from './ui/app-header';
 import { BotEditorEntry } from './ui/bot-editor-entry';
@@ -20,6 +25,24 @@ import { HomeScreen } from './ui/home-screen';
 
 type ActiveSetup = RoundSetup & { readonly generated?: GeneratedMatch };
 export function App({ updates }: { updates: AppUpdates }) {
+  const [historyStore] = useState(() =>
+    createHistoryStore(
+      localHistory({
+        getItem: (key) => window.localStorage.getItem(key),
+        setItem: (key, value) => window.localStorage.setItem(key, value),
+      }),
+      import.meta.env.VITE_GAME_VERSION ?? 'development',
+    ),
+  );
+  const [historyOpen, setHistoryOpen] = useState(false);
+  useEffect(() => {
+    const flush = () => historyStore.flush();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      historyStore.flush();
+    };
+  }, [historyStore]);
   const [editor, setEditor] = useState<{ enemy: string; name: string } | null>(null);
   const [saved, setSaved] = useState(() => readSavedGame());
   const [preferences, setPreferences] = useState(() =>
@@ -46,6 +69,41 @@ export function App({ updates }: { updates: AppUpdates }) {
     () => generateMap(preferences.map, previewSeed),
     [preferences.map, previewSeed],
   );
+  const observer = useMemo<SessionObserver>(() => {
+    let bound = false;
+    return {
+      start(state, restored, restart) {
+        const checkpoint = !restart
+          ? bound
+            ? historyStore.checkpoint(state.elapsedMs)
+            : restored
+              ? saved?.logCheckpoint
+              : undefined
+          : undefined;
+        historyStore.start(
+          {
+            territories: setup?.territories ?? state.territories,
+            rules: state.rules,
+            river: state.river,
+            terrain: state.terrain,
+            relay: state.relay,
+            homeCityIds: state.homeCityIds,
+            ai: setup?.ai,
+            generated: setup?.generated,
+            controller:
+              import.meta.env.DEV && new URLSearchParams(location.search).get('bot') === 'mdsl'
+                ? 'mdsl'
+                : 'utility',
+          },
+          state.elapsedMs,
+          checkpoint,
+          restored,
+        );
+        bound = true;
+      },
+      event: historyStore.event,
+    };
+  }, [historyStore, setup, saved]);
   const saveSnapshot = useMemo(
     () =>
       createSnapshotSaver((state, phase) => {
@@ -56,15 +114,17 @@ export function App({ updates }: { updates: AppUpdates }) {
             ai: setup.ai,
             phase,
             generated: setup.generated,
+            logCheckpoint: historyStore.checkpoint(state.elapsedMs),
           });
       }),
-    [setup],
+    [setup, historyStore],
   );
   const leaveGame = useCallback(() => {
+    historyStore.interrupt();
     clearSavedGame();
     setSaved(null);
     setSetup(null);
-  }, []);
+  }, [historyStore]);
   function changePreferences(value: MatchPreferences) {
     setPreferences(value);
     writeMatchPreferences(value);
@@ -115,9 +175,16 @@ export function App({ updates }: { updates: AppUpdates }) {
                   initialState={saved?.state}
                   initialPhase={saved?.phase}
                   onSnapshot={saveSnapshot}
+                  observer={observer}
+                  resultNote={<ResultNote store={historyStore} />}
+                  logControls={(checkpoint) => (
+                    <LiveLogControls store={historyStore} onCheckpoint={checkpoint} />
+                  )}
                   onHome={leaveGame}
                 />
               </section>
+            ) : historyOpen ? (
+              <HistoryScreen store={historyStore} onBack={() => setHistoryOpen(false)} />
             ) : editor ? (
               <BotEditorEntry
                 key={editor.enemy}
@@ -127,6 +194,7 @@ export function App({ updates }: { updates: AppUpdates }) {
               />
             ) : (
               <HomeScreen
+                onHistory={() => setHistoryOpen(true)}
                 onEditLogic={(enemy, name) => setEditor({ enemy, name })}
                 map={preview}
                 preferences={preferences}

@@ -21,6 +21,7 @@ import type { SimulationState, Territory } from './types';
 export const SAVED_GAME_KEY = 'dotfield.saved-game.v1';
 
 export interface SavedGame {
+  readonly logCheckpoint?: { id: string; seq: number; atMs: number };
   readonly generated?: GeneratedMatch;
   readonly state: SimulationState;
   readonly territories: readonly Territory[];

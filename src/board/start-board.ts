@@ -3,6 +3,7 @@ import { factionArmyUnits } from '@/game/ai/logistics';
 import { createMdslBot } from '@/game/ai/mdsl/runtime';
 import type { AiConfigurations } from '@/game/ai/tick';
 import type { AiWorkerRequest, AiWorkerResponse } from '@/game/ai/worker';
+import type { GameEvent, SessionObserver } from '@/game/events';
 import { pairedCityId, type River } from '@/game/river';
 import { createSession, type SessionPhase } from '@/game/session';
 import type { Terrain } from '@/game/terrain/types';
@@ -26,6 +27,7 @@ export interface BoardCitySelection {
   targeting: CityTargetMode | null;
 }
 interface BoardOptions {
+  observer?: SessionObserver;
   onCitySelection?: (selection: BoardCitySelection | null) => void;
   autoStart?: boolean;
   onPhase?: (phase: SessionPhase) => void;
@@ -63,12 +65,26 @@ export function startBoard(
       ? new Worker(new URL('../game/ai/worker.ts', import.meta.url), { type: 'module' })
       : null;
   const session = createSession(territories, aiWorker || mdslEnabled ? null : ai, options.rules, {
+    observer: options.observer,
     initialState: options.initialState,
     initialPhase: options.initialPhase,
     river: options.river,
     terrain: options.terrain,
     relay: options.relay,
   });
+  function log(
+    kind: string,
+    factionId: string | null,
+    data: Record<string, unknown>,
+    origin: GameEvent['origin'] = 'ai',
+  ) {
+    try {
+      options.observer?.event({ atMs: session.state.elapsedMs, kind, origin, factionId, data });
+    } catch {
+      /* Logging cannot break input or workers. */
+    }
+  }
+  const decisionPrefix = crypto.randomUUID();
   session.setHidden(document.hidden);
   if (options.autoStart !== false) session.start();
   let disposed = false;
@@ -298,7 +314,10 @@ export function startBoard(
             factionId,
             () => session.state,
             (action) => session.applyFactionAction(action, factionId),
-            (event) => console.debug('[MDSL]', event),
+            (event) => {
+              console.debug('[MDSL]', event);
+              log('ai-diagnostic', factionId, { controller: 'mdsl', diagnostic: event });
+            },
             undefined,
             aiConfigs[factionId]!.decisionIntervalMs,
           );
@@ -321,6 +340,11 @@ export function startBoard(
       const evaluation = (evaluations.get(factionId) ?? 0) + 1;
       evaluations.set(factionId, evaluation);
       pendingAi.set(id, { factionId, decisionState, sentAtMs: performance.now(), evaluation });
+      log('ai-request', factionId, {
+        decisionId: `${decisionPrefix}-${id}`,
+        evaluatedAtMs: decisionState.elapsedMs,
+        controller: 'utility-worker',
+      });
       publishAiActivity(true);
       try {
         aiWorker.postMessage({
@@ -330,6 +354,10 @@ export function startBoard(
           config,
         } satisfies AiWorkerRequest);
       } catch {
+        log('ai-failed', factionId, {
+          decisionId: `${decisionPrefix}-${id}`,
+          reason: 'post-message-failed',
+        });
         workerError = true;
         publishAiActivity(true);
       }
@@ -404,10 +432,24 @@ export function startBoard(
       const pending = pendingAi.get(id);
       if (pending?.factionId !== factionId || !pendingAi.delete(id) || disposed) return;
       session.setHidden(document.hidden);
+      const decisionId = `${decisionPrefix}-${id}`;
+      log('ai-decision', factionId, {
+        decisionId,
+        evaluatedAtMs: pending.decisionState.elapsedMs,
+        returnedAtMs: session.state.elapsedMs,
+        workerLatencyMs: performance.now() - pending.sentAtMs,
+        action,
+        rationale: {
+          viableCount: trace.viableCount,
+          blockedCount: trace.blockedCount,
+          blockers: trace.blockers.map(({ reason, count, scope }) => ({ reason, count, scope })),
+          alternativesOmitted: true,
+        },
+      });
       let outcome: RecordedAiDecision['outcome'] = action ? 'inactive' : 'no-command';
       if (action && session.active) {
         const before = session.state;
-        state = session.applyFactionAction(action, factionId);
+        state = session.applyFactionAction(action, factionId, decisionId);
         outcome = state === before ? 'rejected' : 'applied';
         drag.validate();
         if (citySelection && !managedCity()) clearCity();
@@ -415,6 +457,7 @@ export function startBoard(
         options.onSnapshot?.(state, session.phase, true);
         redraw();
       }
+      log('ai-applied', factionId, { decisionId, outcome, appliedAtMs: session.state.elapsedMs });
       const decision = recordDecision(
         pending.decisionState,
         factionId,
@@ -433,6 +476,11 @@ export function startBoard(
     };
     const reportWorkerError = () => {
       if (!disposed) {
+        for (const [id, pending] of pendingAi)
+          log('ai-failed', pending.factionId, {
+            decisionId: `${decisionPrefix}-${id}`,
+            reason: 'worker-error',
+          });
         workerError = true;
         publishAiActivity(true);
       }
@@ -485,6 +533,12 @@ export function startBoard(
     drag.cancel();
     clearCity();
     session.setHidden(document.hidden);
+    if (action === 'restart')
+      for (const [id, pending] of pendingAi)
+        log('ai-dropped', pending.factionId, {
+          decisionId: `${decisionPrefix}-${id}`,
+          reason: 'restart',
+        });
     session[action]();
     if (action === 'restart') {
       pendingAi.clear();
@@ -515,6 +569,13 @@ export function startBoard(
     resetMdslBots();
   };
   return Object.assign(dispose, {
+    checkpoint() {
+      options.onSnapshot?.(session.state, session.phase, true);
+    },
+    closeLog() {
+      log('interrupted', null, { reason: 'home' }, 'recorder');
+      options.onSnapshot?.(session.state, session.phase, true);
+    },
     convert(type: CityType) {
       if (disposed || !managedCity() || citySelection?.targeting) return;
       session.setHidden(document.hidden);

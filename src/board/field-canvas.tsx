@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { DEFAULT_AI, type AiConfig } from '@/game/ai/config';
 import type { AiConfigurations } from '@/game/ai/tick';
 import { cityType } from '@/game/city-conversion';
 import { connectedDefenseCapacities, connectedDefenseTierForSize } from '@/game/connected-defense';
 import { connectedTerritoryIds } from '@/game/connected-territories';
+import type { SessionObserver } from '@/game/events';
 import { shieldRechargeSource } from '@/game/features/network-shields';
 import type { River } from '@/game/river';
 import type { SessionPhase } from '@/game/session';
@@ -27,6 +28,9 @@ import { TransferDetails } from './transfer-details';
 import { useBoardSession } from './use-board-session';
 
 interface FieldCanvasProps {
+  observer?: SessionObserver;
+  resultNote?: ReactNode;
+  logControls?: (checkpoint: () => void) => ReactNode;
   relay?: import('@/game/relay').RelayDefinition;
   territories?: readonly Territory[];
   river?: River;
@@ -52,6 +56,9 @@ export function FieldCanvas({
   initialState,
   initialPhase,
   onSnapshot,
+  observer,
+  resultNote,
+  logControls,
 }: FieldCanvasProps = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const session = useBoardSession(
@@ -66,6 +73,7 @@ export function FieldCanvas({
     river,
     terrain,
     relay,
+    observer,
   );
   const { state, phase } = session;
   const [dashboardOpen, setDashboardOpen] = useState(false);
@@ -232,10 +240,25 @@ export function FieldCanvas({
                     : undefined
                 }
               />
-              <SessionNavigationControls onRestart={session.restart} onHome={onHome} />
+              <SessionNavigationControls
+                onRestart={session.restart}
+                onHome={
+                  onHome
+                    ? () => {
+                        session.closeLog();
+                        onHome();
+                      }
+                    : undefined
+                }
+              />
             </>
           )}
-          <RoundResult status={state.roundStatus} onReplay={session.replay} onHome={onHome} />
+          <RoundResult
+            status={state.roundStatus}
+            onReplay={session.replay}
+            onHome={onHome}
+            note={resultNote}
+          />
         </div>
         {dashboardOpen && aiFactionIds.length > 0 && (
           <EnemyDashboard
@@ -254,6 +277,7 @@ export function FieldCanvas({
         )}
       </div>
       <div className="city-action-strip">
+        {logControls?.(session.checkpoint)}
         {selectedCity ? (
           <CityControls
             name={selectedCity.id}

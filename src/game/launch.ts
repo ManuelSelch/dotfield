@@ -1,3 +1,4 @@
+import type { GameEventSink } from './events';
 import { cancelBlockedGroundQueues } from './ground-access';
 import type { SimulationState, Transfer } from './types';
 
@@ -13,7 +14,11 @@ export function availableUnits(state: SimulationState, sourceId: string): number
 }
 
 // Queued troops are still defenders inside their source until their launch time.
-export function launchBatches(state: SimulationState, elapsedMs: number): SimulationState {
+export function launchBatches(
+  state: SimulationState,
+  elapsedMs: number,
+  emit?: GameEventSink,
+): SimulationState {
   state = cancelBlockedGroundQueues(state);
   let territories = state.territories;
   const transfers: Transfer[] = [];
@@ -30,6 +35,13 @@ export function launchBatches(state: SimulationState, elapsedMs: number): Simula
     }
     const units = Math.min(batch.units, Math.max(0, source.units - 1));
     if (units === 0) continue;
+    emit?.({
+      atMs: state.elapsedMs,
+      kind: 'departure',
+      origin: 'simulation',
+      factionId: batch.owner,
+      data: { transferId: batch.id, sourceId: batch.sourceId, targetId: batch.targetId, units },
+    });
     territories = territories.map((node) =>
       node === source ? { ...node, units: node.units - units } : node,
     );

@@ -24,6 +24,10 @@ The development MDSL prototype is opt-in. The [Blockly editor](bot-editor/IMPLEM
 
 The [PWA update controller](../src/pwa/app-updates.ts) caches application assets locally, not server-synced progress. Updates install in the background; explicit Home-only **Update now** reloads the app. No unsolicited reload should interrupt a round or editor draft. Browser Online is a connectivity signal, not proof of server reachability.
 
+## Match event history
+
+[Match history](match-history.md) owns local logs independently of the current round. App injects a session observer; live commands and committed combat boundaries emit events without instrumenting forecasts or sampling game state. Game-save checkpoints pair runtime time with a log ID/sequence; mismatches resume as explicit partial coverage. Notes/results/lifecycle flush immediately, ordinary event writes are buffered. History batch sharing freezes exported revisions; explicit confirmation archives only unchanged revisions. Storage failure must not stop gameplay.
+
 ## Verification boundary
 
 Colocated unit tests cover pure mechanics and browser-adapter lifecycle. [Browser scenarios](../tests/) cover real app/worker/input integration through drivers; production PWA tests separately exercise offline/update behavior. Passing Chromium tests does not establish iPhone Safari behavior, thermal performance or human balance. Performance cleanup must preserve physical outcomes, upgrade effects, controller choices and existing accessible journeys unless explicitly agreed otherwise.

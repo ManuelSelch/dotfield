@@ -1,5 +1,6 @@
 import { normalizeAircraft } from './aircraft-state';
 import { resolveArrivalBatch } from './combat';
+import type { GameEventSink } from './events';
 import { getFactionRules } from './rules';
 import {
   AIRCRAFT_CAPACITY,
@@ -113,7 +114,10 @@ export function advanceAircraftClock(state: SimulationState, elapsedMs: number):
 /** Called after all equal-time ground arrivals, before shield recharge and city effects.
  * Stable home ID then trip ID ordering; each capture immediately invalidates its home's old plane.
  */
-export function resolveAircraftEvents(state: SimulationState): SimulationState {
+export function resolveAircraftEvents(
+  state: SimulationState,
+  emit?: GameEventSink,
+): SimulationState {
   const feedback = (state.airDeliveries ?? []).filter(
     (e) => state.elapsedMs - e.atMs < AIR_DELIVERY_FEEDBACK_MS,
   );
@@ -150,11 +154,16 @@ export function resolveAircraftEvents(state: SimulationState): SimulationState {
       });
     else {
       const units = Math.min(BATCH_SIZE, plane.cargo);
-      const { state: delivered, result } = resolveArrivalBatch(state, {
-        targetId: plane.targetId!,
-        owner: plane.owner,
-        units,
-      });
+      const { state: delivered, result } = resolveArrivalBatch(
+        state,
+        {
+          targetId: plane.targetId!,
+          owner: plane.owner,
+          units,
+        },
+        emit,
+        { homeId: plane.homeId, tripId: plane.tripId },
+      );
       state = {
         ...delivered,
         airDeliveries: [

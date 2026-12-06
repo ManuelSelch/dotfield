@@ -1,0 +1,40 @@
+# Local match logs
+
+## Use
+
+- Matches log automatically on this device, including offline. No recording controls or uploads.
+- After Victory/Defeat/Draw, enter a **Note** or leave it blank. Changes save automatically; edit later in History.
+- Home → **History** → **Export all** exports the default **Unsent** list as one JSON file. Use the OS share sheet/AirDrop on supported devices; otherwise save/download and transfer the file.
+- Confirm **Mark as sent** after receiving the file. Sent logs disappear from the default list, but remain in **Sent** for re-export. **Keep unsent** or canceled/failed sharing leaves them unsent.
+- Only unchanged exported revisions are marked sent. New events or note edits make a match unsent again.
+- Open a row for its note and single-match export. **Delete all** requires confirmation and removes both lists.
+- The in-game share button uses the existing footer space when no city is selected (tap outside a city or pause to clear selection). This preserves battlefield/management geometry. It exports the current event prefix without stopping gameplay. Its note can have a game-time anchor. Exporting alone never clears or archives logs.
+
+## File contract
+
+- Batch: `format: "dotfield.matches"`, `schemaVersion: 1`, UTC `exportedAt`, `matches`.
+- Each match: `format: "dotfield.match"`, schema version, random `matchId`, build version/commit, UTC start/export times, `initial`, `coverage`, `events`, `notes`, `result`.
+- `initial` captures the exact opening map, roles/features, logical coordinates, faction rules/home IDs, terrain/river/Relay, AI configuration and generated setup once. No periodic snapshots or final-state dump.
+- Events carry monotonic `seq`, simulation `atMs`, `kind`, `origin` (player/ai/simulation/recorder), faction ID and typed-by-kind `data`. Pause/background time adds no gameplay time.
+- Commands record arguments, command/decision IDs, acceptance, generic rules-rejection or inactive reason, created/replaced transfer IDs and aircraft trip ID. Mission is classified from target ownership at issue time.
+- Outcomes record departures, arrivals with units/result, every committed capture (including recapture in one update), conversions/cost and match result. Transfer/trip IDs link outcomes to commands; aggregate combat is not assigned a fabricated single cause.
+- AI logs request/evaluated/returned/apply times, chosen action or wait, worker latency, bounded existing blocker counts and command outcome. Alternatives are explicitly omitted. Errors/dropped work remain distinct from commands; forecasts never enter live logs.
+- `coverage` exposes start/end time, recording/finished/interrupted status, full-match completeness and known gaps. Result distinguishes a sole winner from player elimination while several enemies remain. A partial restored log never claims earlier history.
+- Notes contain text and nullable simulation-time anchor. Sent/revision metadata is local bookkeeping, omitted from exports.
+- Event-only logs support tactical timelines, not exact production/army curves, exhaustive losses, capped/idle durations, deterministic replay or counterfactual analysis.
+
+## Ownership and durability
+
+- [History store](../src/match-history/app/history-store.ts) owns the active log and archive; [session observer](../src/game/events.ts) is the injected live-game boundary. Simulation functions emit only when a live caller supplies a sink.
+- [Local storage adapter](../src/match-history/infra/local-history.ts) stores history separately from round/preferences/editor data. Event writes are batched at most once per second; notes, results and existing game-save lifecycle checkpoints flush immediately. No game-state sampling timer.
+- Saved rounds carry a log ID/event-count/game-time checkpoint. Reload resumes only a matching checkpoint and game version; mismatches preserve the old prefix and start explicitly partial coverage.
+- Home/restart retains interrupted logs rather than prompting to export. The archive is independent of the current round.
+- History has a 1.5-million-JSON-character budget (roughly 3 MB UTF-16), with an 80% warning. Budget/quota failures interrupt capture explicitly and retain the available prefix for export. No silent truncation/eviction; gameplay continues.
+- Storage failure can leave memory-only data. Browser/OS data clearing, abrupt termination and the latest unflushed second can lose logs. Local storage is not a permanent archive; export regularly.
+- Corrupt history is not overwritten automatically. Explicit confirmed deletion resets it. Multi-tab concurrent play/history editing is not synchronized; use one game tab.
+- Native sharing requires explicit user activation and browser support; a fulfilled share request cannot verify delivery to the Mac. Real iPhone Safari/AirDrop behavior and travel-device performance still require manual checks.
+
+## Verification
+
+- [Session events](../src/game/session-events.test.ts), [history store](../src/match-history/app/history-store.test.ts), [sharing](../src/match-history/infra/share-logs.test.ts) and [browser journeys](../tests/match-history.spec.ts).
+- Browser result-note scenarios use authored completed-game saves; session tests separately cover real command → arrival → capture → result logging.

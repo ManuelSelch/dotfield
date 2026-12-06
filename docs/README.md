@@ -1,5 +1,6 @@
 # Current system documentation
 
+- [Local match logs](match-history.md): automatic event history, notes, batch export and Sent archive.
 - [Gameplay](gameplay.md): setup, controls, combat, pause and saves.
 - [Development](development.md): local setup, builds, tests and offline installation.
 - [High-level architecture](architecture.md): state ownership, simulation, rendering, AI and persistence.

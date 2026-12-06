@@ -1,10 +1,33 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as { version: string };
+function gameVersion() {
+  if (process.env.VERCEL_GIT_COMMIT_SHA)
+    return `${version}+${process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 12)}`;
+  try {
+    const buildCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const dirty = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()
+      ? '-dirty'
+      : '';
+    return `${version}+${buildCommit}${dirty}`;
+  } catch {
+    return `${version}+source-revision-unavailable`;
+  }
+}
+
 export default defineConfig({
+  define: { 'import.meta.env.VITE_GAME_VERSION': JSON.stringify(gameVersion()) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [
     tailwindcss(),
