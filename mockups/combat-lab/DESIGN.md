@@ -1,16 +1,16 @@
 # Combat lab
-- Revision: 01. Status: in review. No production approval.
-- Goal: explore troop behavior or victory value, not attack penalties, regional bonuses, staging caps or differently decorated conquest scenarios.
-- Four independent, deterministic micro-models; no imports from the production game. No AI, random outcomes, persistence, economy or whole-match balance.
-- Desktop: concept rail, map and controls. Mobile: horizontal concept picker, map, then controls. Manual 1s/4s advancement; no autoplay. Switching concept resets it. Query parameter selects a concept, not its transient progress.
-- Direct states: `?idea=retreat`, `?idea=occupation`, `?idea=flanking`, `?idea=control`.
-- Retreat: 48 vs 80, plus 32 at home. Engaged losses: player 4/s, enemy 3/s. Retreat takes 2 exposed seconds, no outgoing damage; surviving troops reach home. Enemy advance is delayed while player remains in contact. Pursuit, alternate routes and the strategic use of that delay are omitted. Smaller army does not win this fight.
-- Occupation: starts after the original defenders have been defeated. 60 troops split between occupation and mobile force. At least 10 secure ownership in 8s, independent of extra garrison; less than 10 decays incomplete progress. Hostile presence pauses occupation and can recontest a secured city. No combat/casualties are modeled; remove-counterforce is a review control. Once secured, withdrawing alone does not reset ownership.
-- Flanking: 48 vs 80. Player loses 5/s, enemy loses 3/s head-on or 6/s flanked. Two directions engage at 4s and drain enemy morale 25/s rather than 2/s. At zero morale, surviving enemies fall back. These favorable placeholder values illustrate a local rout, not proved balance; enemy does not react or cover its flank. Real rules would need symmetric morale, meaningful arrival/approach geometry and counterplay.
-- Control: player 60 vs enemy 90. Concentrate at site A or spread equally over A/B/C. Hold any two sites uncontested to score 1/s; first to 12. Any hostile presence contests, irrespective of numbers. Changing deployment is instantaneous; neither combat nor travel is modeled. Both sides can be spread to expose the weakness of the idea; no guaranteed comeback claim.
-- Maps show presence, strength, occupation and morale rather than reproducing current combat. City boundaries are illustrative. No prototype outcome is a production simulation result.
-- Review questions: Which interaction changes a decision? Which is busywork? Can a reacting larger opponent solve the situation just as easily?
-- Existing [scenario/rule studies](../tactical-challenges/DESIGN.md) remain available, not endorsed as solutions.
-- Agentation is development-only with local copy/paste annotations. No browser automation or screenshots authorized.
-- Verification: TypeScript and HTTP/module serving checked; eight pure-model checks pass via `node --test mockups/combat-lab/model.test.mjs`. These verify toy-rule arithmetic, not balance or browser behavior.
-- Human interaction/visual review and any subsequent playable-rule specification remain outstanding.
+- Revision: 02. Status: in review. No production approval.
+- Goal: make each rule change understandable and test weaknesses against a manually responding opponent.
+- Preserved constraints: no attack penalties, staging caps, new regional buffs, production imports, backend, persistence or automatic enemy logic.
+- Default: new Troop roles experiment, comparing 1:1 attrition against composition-based exchanges with the same 60 vs 90 starting strength.
+- Updated Occupation: command attack → defeat defenders → choose capture force → secure ownership. Real toy battle phase and finite enemy reinforcements replace the old post-combat-only start.
+- Updated Flanking: separate front/flank forces, morale-pressure status, survivor fallback, and an enemy cover option that blocks the flank shortcut.
+- Updated Multi-Relay: four-second deployment transit, visible in-transit counts and routes, no scoring from troops still traveling, manual early/late enemy response.
+- Retreat retained as a smaller behavioral change, not advertised as a solution to linear combat.
+- Each concept shows Before / Experiment. Desktop retains rail/map/controls; mobile stacks controls beneath the map with a horizontal concept picker.
+- Manual Advance 1s/4s; setup changes reset combat. Query selects the concept, not its progress. Browser automation and screenshots remain unauthorized.
+- Direct states: `?idea=roles`, `?idea=occupation`, `?idea=flanking`, `?idea=control`, `?idea=retreat`.
+- First sketches remain at `?revision=1&idea=occupation` etc.; [revision 1 specification](REVISION-1.md). Earlier scenario/rule studies are preserved separately.
+- [Toy rules and limitations](RULES.md): numerical values are placeholders. Local outcomes do not establish whole-game balance or resolve snowballing.
+- Verification: TypeScript and HTTP/module serving checked; 18 pure-model checks pass via `node --test mockups/combat-lab/model.test.mjs mockups/combat-lab/revised-model.test.mjs`.
+- Review: Does any interaction require a different strategy, or add only waiting, tapping or counter-picking? Human visual/interaction review and any subsequent playable-rule specification remain outstanding.

@@ -5,13 +5,13 @@ import { Arena, type Node, type Route } from './arena';
 import { newSkirmish, tickSkirmish, newOccupation, tickOccupation, newFlank, tickFlank, newControl, tickControl, sites, type Distribution } from './model';
 
 function advance<T>(state:T,tick:(state:T)=>T,seconds:number) {let next=state;for(let i=0;i<seconds;i++)next=tick(next);return next;}
-function Stats({items}:{items:[string,string|number][]}) {
+export function Stats({items}:{items:[string,string|number][]}) {
   return <div className="stats">{items.map(([label,value])=><div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>;
 }
-function Steps({onStep,disabled=false}:{onStep:(seconds:number)=>void;disabled?:boolean}) {
+export function Steps({onStep,disabled=false}:{onStep:(seconds:number)=>void;disabled?:boolean}) {
   return <div className="step-buttons"><Button fullWidth radius="xl" disabled={disabled} onClick={()=>onStep(1)} rightSection={<IconArrowRight size={16}/>}>Advance 1s</Button><Button aria-label="Advance four seconds" variant="light" radius="xl" disabled={disabled} onClick={()=>onStep(4)}><IconPlayerSkipForward size={17}/><span>4s</span></Button></div>;
 }
-function Experiment({board,children,time,onReset,status}:{board:ReactNode;children:ReactNode;time:number;onReset:()=>void;status:string}) {
+export function Experiment({board,children,time,onReset,status}:{board:ReactNode;children:ReactNode;time:number;onReset:()=>void;status:string}) {
   return <div className="experiment"><section className="map-column"><div className="map-header"><span><i/>{status}</span><div><span className="clock">{String(time).padStart(2,'0')}s</span><ActionIcon aria-label="Reset experiment" variant="subtle" color="gray" onClick={onReset}><IconRefresh size={17}/></ActionIcon></div></div>{board}<div className="legend"><span><i className="you"/>You</span><span><i className="enemy"/>Enemy</span><span><i className="contested"/>Contested</span></div></section><section className="interaction-panel">{children}</section></div>;
 }
 export function RetreatExperiment() {
