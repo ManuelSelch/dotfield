@@ -9,6 +9,35 @@ export interface HistorySnapshot {
   activeId: string | null;
 }
 const MAX_CHARACTERS = 1_500_000;
+interface WaitSummary {
+  count: number;
+  startMs: number;
+  endMs: number;
+  durationMs: number;
+  workerLatencyMs: { count: number; totalMs: number; minMs: number; maxMs: number } | null;
+}
+function metadataSize({ coverage, revision, sent, notes, result }: MatchLog) {
+  return JSON.stringify({ coverage, revision, sent, notes, result }).length;
+}
+function waitSummary(event: GameEvent, previous?: WaitSummary): WaitSummary {
+  const latency = event.data.workerLatencyMs;
+  let workerLatencyMs = previous?.workerLatencyMs ?? null;
+  if (typeof latency === 'number' && Number.isFinite(latency) && latency >= 0)
+    workerLatencyMs = {
+      count: (workerLatencyMs?.count ?? 0) + 1,
+      totalMs: (workerLatencyMs?.totalMs ?? 0) + latency,
+      minMs: Math.min(workerLatencyMs?.minMs ?? latency, latency),
+      maxMs: Math.max(workerLatencyMs?.maxMs ?? latency, latency),
+    };
+  const startMs = previous?.startMs ?? event.atMs;
+  return {
+    count: (previous?.count ?? 0) + 1,
+    startMs,
+    endMs: event.atMs,
+    durationMs: event.atMs - startMs,
+    workerLatencyMs,
+  };
+}
 export function createHistoryStore(storage: HistoryStorage, version: string) {
   let snapshot: HistorySnapshot = { logs: [], warning: '', activeId: null };
   let readFailed = false;
@@ -21,6 +50,10 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
   }
   const listeners = new Set<() => void>();
   const lastAiDiagnostic = new Map<string | null, number>();
+  const waits = new Map<
+    string | null,
+    { index: number; signature: string; summary: WaitSummary }
+  >();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let size = JSON.stringify(snapshot.logs).length;
   function publish() {
@@ -31,7 +64,12 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
     return snapshot.logs.find((log) => log.matchId === snapshot.activeId);
   }
   function update(id: string, change: (log: MatchLog) => MatchLog) {
-    snapshot.logs = snapshot.logs.map((log) => (log.matchId === id ? change(log) : log));
+    snapshot.logs = snapshot.logs.map((log) => {
+      if (log.matchId !== id) return log;
+      const next = change(log);
+      size += metadataSize(next) - metadataSize(log);
+      return next;
+    });
   }
   function failure(message: string) {
     snapshot.warning = message;
@@ -81,8 +119,7 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       }, 1000);
   }
   function event(event: GameEvent) {
-    // Commands already describe successful actions. Keep a periodic diagnostic,
-    // every wait and abnormal outcome, not three lifecycle events per AI turn.
+    // Commands describe successful actions; diagnostics sample actions and summarize waits.
     if (event.kind === 'departure' || event.kind === 'arrival' || event.kind === 'ai-request')
       return;
     if (
@@ -92,30 +129,57 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       return;
     const log = active();
     if (!log || log.coverage.status !== 'recording') return;
+    const isWait = event.kind === 'ai-decision' && !event.data.action;
+    if (!isWait)
+      if (event.factionId === null || event.origin === 'simulation') waits.clear();
+      else waits.delete(event.factionId);
     if (event.kind === 'ai-decision' && event.data.action) {
       const previous = lastAiDiagnostic.get(event.factionId);
       if (previous !== undefined && event.atMs - previous < 30_000) return;
       lastAiDiagnostic.set(event.factionId, event.atMs);
     }
     const copy = structuredClone(event);
-    if (size + JSON.stringify(copy).length > MAX_CHARACTERS - 4096) {
-      failure('Log storage limit reached. Export logs, then delete them. Logging interrupted.');
-      return;
+    let previous: ReturnType<typeof waits.get>;
+    let signature = '';
+    let summary: WaitSummary | undefined;
+    if (isWait) {
+      const {
+        decisionId: _decisionId,
+        evaluatedAtMs: _evaluatedAtMs,
+        returnedAtMs: _returnedAtMs,
+        workerLatencyMs: _workerLatencyMs,
+        ...meaning
+      } = copy.data;
+      signature = JSON.stringify(meaning);
+      previous = waits.get(event.factionId);
+      if (
+        previous &&
+        (previous.signature !== signature ||
+          event.atMs < previous.summary.endMs ||
+          event.atMs - previous.summary.startMs >= 10_000)
+      )
+        previous = undefined;
+      summary = waitSummary(event, previous?.summary);
+      copy.data.wait = summary;
     }
-    size += JSON.stringify(copy).length;
+    const index = previous?.index ?? log.events.length;
+    const record = previous
+      ? { ...log.events[index], data: { ...log.events[index].data, wait: summary } }
+      : { ...copy, seq: index + 1 };
+    const eventDelta = previous
+      ? JSON.stringify(record).length - JSON.stringify(log.events[index]).length
+      : JSON.stringify(record).length + (index > 0 ? 1 : 0);
     const terminal = event.kind === 'match-result';
     const interrupted = event.kind === 'interrupted';
-    // Immutable metadata for React; the event array is private and never exposed to exports without cloning.
-    log.events.push({ ...copy, seq: log.events.length + 1 });
-    update(log.matchId, (item) => ({
-      ...item,
-      revision: item.revision + 1,
+    const next: MatchLog = {
+      ...log,
+      revision: log.revision + 1,
       sent: false,
       coverage: {
-        ...item.coverage,
+        ...log.coverage,
         endMs: event.atMs,
         status: terminal ? 'finished' : interrupted ? 'interrupted' : 'recording',
-        complete: terminal && item.coverage.startMs === 0 && !item.coverage.gaps.length,
+        complete: terminal && log.coverage.startMs === 0 && !log.coverage.gaps.length,
       },
       result: terminal
         ? {
@@ -124,8 +188,17 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
             reason: typeof event.data.reason === 'string' ? event.data.reason : null,
             atMs: event.atMs,
           }
-        : item.result,
-    }));
+        : log.result,
+    };
+    if (size + eventDelta + metadataSize(next) - metadataSize(log) > MAX_CHARACTERS - 4096) {
+      failure('Log storage limit reached. Export logs, then delete them. Logging interrupted.');
+      return;
+    }
+    size += eventDelta;
+    // The private event array is cloned for exports; replace records rather than mutating their data.
+    log.events[index] = record;
+    update(log.matchId, () => next);
+    if (summary) waits.set(event.factionId, { index, signature, summary });
     if (terminal || interrupted) {
       flush();
       publish();
@@ -157,6 +230,7 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
       checkpoint?: LogCheckpoint,
       restored = false,
     ) {
+      waits.clear();
       const existing = checkpoint && snapshot.logs.find((log) => log.matchId === checkpoint.id);
       if (
         existing &&
@@ -214,6 +288,8 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
     },
     event,
     checkpoint(atMs: number): LogCheckpoint | undefined {
+      // A saved prefix must never change without advancing its event-count checkpoint.
+      waits.clear();
       const log = active();
       if (!log) return;
       if (log.coverage.status === 'recording')
