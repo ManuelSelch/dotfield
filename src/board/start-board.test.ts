@@ -252,7 +252,7 @@ describe('worker dashboard lifecycle', () => {
   });
   it('aggregates real worker waits without forcing a history checkpoint for each reply', () => {
     const { board, worker } = workerHarness();
-    const history = createHistoryStore({ read: () => [], write: () => {} }, 'test-version');
+    const history = createHistoryStore({ read: () => [], write: () => 0 }, 'test-version');
     history.start({ map: 'one' });
     board.onGameEvent.mockImplementation(history.event);
     const write = vi.fn((state: SimulationState) => history.checkpoint(state.elapsedMs));

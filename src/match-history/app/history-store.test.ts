@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { MAX_STORED_CHARACTERS } from '@/match-history/infra/local-history';
+
 import { createHistoryStore, type HistoryStore } from './history-store';
 
 let saved = '[]';
@@ -10,6 +12,7 @@ const storage = {
   write: (value: unknown) => {
     if (fail) throw new Error('quota');
     saved = JSON.stringify(value);
+    return saved.length;
   },
 };
 beforeEach(() => {
@@ -342,6 +345,25 @@ describe('local match history', () => {
     });
     expect(updated.getSnapshot().logs[0].coverage.complete).toBe(false);
     updated.dispose();
+  });
+  it('warns about compressed storage pressure even when the raw log is small', () => {
+    store.dispose();
+    store = createHistoryStore(
+      {
+        read: storage.read,
+        write: (logs) => {
+          storage.write(logs);
+          return MAX_STORED_CHARACTERS * 0.81;
+        },
+      },
+      'test-version',
+    );
+
+    store.start({ map: 'river' });
+
+    expect(saved.length).toBeLessThan(1000);
+    expect(store.getSnapshot().warning).toContain('nearly full');
+    expect(store.getSnapshot().logs[0].coverage.status).toBe('recording');
   });
   it('storage failure keeps exportable events and warns without throwing', () => {
     store.start({ map: 'one' });

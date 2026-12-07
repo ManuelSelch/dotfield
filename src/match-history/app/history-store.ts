@@ -1,7 +1,7 @@
 import type { GameEvent } from '@/game/events';
 import type { ExportSelection, LogCheckpoint, MatchLog } from '@/match-history/domain/match-log';
 import { selectForExport } from '@/match-history/domain/match-log';
-import type { HistoryStorage } from '@/match-history/infra/local-history';
+import { type HistoryStorage, MAX_STORED_CHARACTERS } from '@/match-history/infra/local-history';
 
 import { mergeWaitRationale, waitSignature } from './wait-rationale';
 
@@ -10,7 +10,7 @@ export interface HistorySnapshot {
   warning: string;
   activeId: string | null;
 }
-const MAX_CHARACTERS = 1_500_000;
+export const MAX_HISTORY_CHARACTERS = 15_000_000;
 interface WaitSummary {
   count: number;
   startMs: number;
@@ -96,14 +96,14 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
     if (readFailed) return;
     try {
       size = JSON.stringify(snapshot.logs).length;
-      if (size > MAX_CHARACTERS) {
+      if (size > MAX_HISTORY_CHARACTERS) {
         failure(
           'Log storage limit reached. Export logs, then delete them to free space. Logging interrupted.',
         );
         return;
       }
-      storage.write(snapshot.logs);
-      if (size > MAX_CHARACTERS * 0.8) {
+      const storedSize = storage.write(snapshot.logs);
+      if (size > MAX_HISTORY_CHARACTERS * 0.8 || storedSize > MAX_STORED_CHARACTERS * 0.8) {
         snapshot.warning = 'Log storage nearly full. Export logs, then delete them to free space.';
         publish();
       }
@@ -198,7 +198,10 @@ export function createHistoryStore(storage: HistoryStorage, version: string) {
           }
         : log.result,
     };
-    if (size + eventDelta + metadataSize(next) - metadataSize(log) > MAX_CHARACTERS - 4096) {
+    if (
+      size + eventDelta + metadataSize(next) - metadataSize(log) >
+      MAX_HISTORY_CHARACTERS - 4096
+    ) {
       failure('Log storage limit reached. Export logs, then delete them. Logging interrupted.');
       return;
     }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GameEvent } from '@/game/events';
 
-import { createHistoryStore, type HistoryStore } from './history-store';
+import { createHistoryStore, type HistoryStore, MAX_HISTORY_CHARACTERS } from './history-store';
 
 let saved: string;
 let store: HistoryStore;
@@ -12,6 +12,7 @@ const storage = {
   write: (logs: unknown) => {
     if (quota) throw new Error('quota');
     saved = JSON.stringify(logs);
+    return saved.length;
   },
 };
 function wait(atMs: number, factionId = 'enemy', latency = 20): GameEvent {
@@ -228,7 +229,7 @@ describe('repeated AI waits', () => {
   it('accounts only for aggregate growth near the budget and rejects an oversized append intact', () => {
     store.interrupt();
     store.removeAll();
-    store.start({ padding: 'x'.repeat(1_493_000) });
+    store.start({ padding: 'x'.repeat(MAX_HISTORY_CHARACTERS - 7000) });
     store.event(wait(1000));
     for (let count = 0; count < 10_000; count++) store.event(wait(1000));
 
@@ -248,19 +249,19 @@ describe('repeated AI waits', () => {
     expect(store.getSnapshot().warning).toContain('Log storage limit reached');
     expect(store.getSnapshot().logs[0].coverage.status).toBe('interrupted');
     store.flush();
-    expect(saved.length).toBeLessThan(1_500_000);
+    expect(saved.length).toBeLessThan(MAX_HISTORY_CHARACTERS);
     expect(JSON.parse(saved)[0].events).toEqual(prefix);
   });
 
   it('checks aggregate replacement growth against the remaining budget', () => {
     store.interrupt();
     store.removeAll();
-    store.start({ padding: 'x'.repeat(1_492_000) });
+    store.start({ padding: 'x'.repeat(MAX_HISTORY_CHARACTERS - 8000) });
     store.event(wait(1000));
     const id = store.getSnapshot().activeId!;
     store.note(id, 'x');
-    store.note(id, 'x'.repeat(1 + 1_495_900 - saved.length));
-    expect(saved.length).toBe(1_495_900);
+    store.note(id, 'x'.repeat(1 + MAX_HISTORY_CHARACTERS - 4100 - saved.length));
+    expect(saved.length).toBe(MAX_HISTORY_CHARACTERS - 4100);
 
     store.event(wait(2000, 'enemy', 1e100));
 
@@ -273,7 +274,7 @@ describe('repeated AI waits', () => {
   it('counts cumulative event growth against the budget without waiting for a flush', () => {
     store.interrupt();
     store.removeAll();
-    store.start({ padding: 'x'.repeat(1_494_000) });
+    store.start({ padding: 'x'.repeat(MAX_HISTORY_CHARACTERS - 6000) });
     for (let faction = 0; faction < 10; faction++) store.event(wait(1000, `enemy-${faction}`));
 
     expect(store.getSnapshot().warning).toContain('Log storage limit reached');
@@ -281,7 +282,7 @@ describe('repeated AI waits', () => {
     expect(events().length).toBeGreaterThan(0);
     expect(events().length).toBeLessThan(10);
     store.flush();
-    expect(saved.length).toBeLessThan(1_500_000);
+    expect(saved.length).toBeLessThan(MAX_HISTORY_CHARACTERS);
   });
 
   it('does not merge across a sampled-out action or a global tactical change', () => {

@@ -106,7 +106,7 @@ export class HistoryDriver {
         async () =>
           JSON.parse(
             await this.page.evaluate((key) => localStorage.getItem(key) ?? '[]', HISTORY_KEY),
-          ).length,
+          ).matches.length,
       )
       .toBe(count);
   }
