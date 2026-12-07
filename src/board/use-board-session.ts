@@ -96,7 +96,6 @@ export function useBoardSession(
     aiActivity,
     restart,
     closeLog: () => controller.current?.closeLog(),
-    checkpoint: () => controller.current?.checkpoint(),
     replay: restart,
     convert: (type: CityType) => controller.current?.convert(type),
     target: (mode: CityTargetMode) => controller.current?.target(mode),

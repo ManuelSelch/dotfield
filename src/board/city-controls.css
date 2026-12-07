@@ -7,16 +7,6 @@
   height: calc(58px + max(8px, env(safe-area-inset-bottom)));
   container-type: inline-size;
 }
-.city-action-strip__hint {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  margin: 0;
-  padding: 8px 10px;
-  text-align: center;
-  color: #6b776e;
-  font-size: 12px;
-}
 .city-controls {
   display: flex;
   align-items: center;

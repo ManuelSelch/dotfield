@@ -30,7 +30,6 @@ import { useBoardSession } from './use-board-session';
 interface FieldCanvasProps {
   observer?: SessionObserver;
   resultNote?: ReactNode;
-  logControls?: (checkpoint: () => void) => ReactNode;
   relay?: import('@/game/relay').RelayDefinition;
   territories?: readonly Territory[];
   river?: River;
@@ -58,7 +57,6 @@ export function FieldCanvas({
   onSnapshot,
   observer,
   resultNote,
-  logControls,
 }: FieldCanvasProps = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const session = useBoardSession(
@@ -278,8 +276,7 @@ export function FieldCanvas({
         )}
       </div>
       <div className="city-action-strip">
-        {logControls?.(session.checkpoint)}
-        {selectedCity ? (
+        {selectedCity && (
           <CityControls
             name={selectedCity.id}
             cityType={cityType(selectedCity)}
@@ -311,14 +308,6 @@ export function FieldCanvas({
             }
             feedback={session.feedback}
           />
-        ) : (
-          <p className="city-action-strip__hint">
-            {state.roundStatus !== 'playing'
-              ? 'Round complete'
-              : phase === 'paused'
-                ? 'Resume to manage cities'
-                : 'Tap a city to convert · drag to send troops'}
-          </p>
         )}
       </div>
       <TerritoryDetails

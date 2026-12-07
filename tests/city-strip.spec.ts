@@ -26,7 +26,7 @@ for (const viewport of [
       await openAuthoredMatch(page);
       const board = page.getByRole('img', { name: 'Territory board' });
       const strip = page.locator('.city-action-strip');
-      await expect(strip).toContainText('Tap a city to convert');
+      await expect(strip).toBeEmpty();
       const original = { board: await board.boundingBox(), strip: await strip.boundingBox() };
       const backing = await board.evaluate((el: HTMLCanvasElement) => ({
         width: el.width,
@@ -73,10 +73,10 @@ for (const viewport of [
       await expect(controls).toContainText('Preparing plane');
       await unchanged();
       await page.keyboard.press('Escape');
-      await expect(strip).toContainText('Tap a city to convert');
+      await expect(strip).toBeEmpty();
       await unchanged();
       await page.getByRole('button', { name: 'Pause', exact: true }).click();
-      await expect(strip).toContainText('Resume to manage cities');
+      await expect(strip).toBeEmpty();
       await unchanged();
       await page.getByRole('button', { name: 'Resume', exact: true }).click();
       await unchanged();

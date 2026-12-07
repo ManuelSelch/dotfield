@@ -609,9 +609,6 @@ export function startBoard(
     resetMdslBots();
   };
   return Object.assign(dispose, {
-    checkpoint() {
-      options.onSnapshot?.(session.state, session.phase, true);
-    },
     closeLog() {
       log('interrupted', null, { reason: 'home' }, 'recorder');
       options.onSnapshot?.(session.state, session.phase, true);

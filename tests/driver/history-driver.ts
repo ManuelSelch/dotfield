@@ -16,6 +16,16 @@ export class HistoryDriver {
     await this.page.getByRole('img', { name: 'Territory board' }).waitFor();
     await this.page.getByRole('button', { name: 'Home', exact: true }).click();
   }
+  async shouldNotOfferInGameSharing() {
+    await this.openHome();
+    await this.page.getByRole('button', { name: 'Play', exact: true }).click();
+    await this.page.getByRole('img', { name: 'Territory board' }).waitFor();
+
+    await expect(this.page.getByRole('button', { name: 'Share or export match log' })).toHaveCount(
+      0,
+    );
+    await expect(this.page.locator('.city-action-strip')).toBeEmpty();
+  }
   async openResult(result: 'victory' | 'defeat') {
     const territories = [
       { id: 'home', owner: 'player', units: 20, x: 60, y: 300 },

@@ -68,33 +68,3 @@
   margin-top: 18px;
   text-align: left;
 }
-.city-action-strip:has(.match-log-actions) {
-  position: relative;
-}
-.city-action-strip:has(.match-log-actions) .city-action-strip__hint {
-  padding-right: 50px;
-}
-.city-action-strip:has(.city-controls) .match-log-actions {
-  display: none;
-}
-.match-log-actions {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.city-action-strip:has(.match-log-warning) .city-action-strip__hint {
-  visibility: hidden;
-}
-.match-log-warning {
-  font-size: 11px;
-  color: #a34834;
-}
-.match-log-export {
-  min-width: 0;
-}

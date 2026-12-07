@@ -8,7 +8,7 @@
 - Confirm **Mark as sent** after receiving the file. Sent logs disappear from the default list, but remain in **Sent** for re-export. **Keep unsent** or canceled/failed sharing leaves them unsent.
 - Only unchanged exported revisions are marked sent. New events or note edits make a match unsent again.
 - Open a row for its note and single-match export. **Delete all** requires confirmation and removes both lists.
-- The in-game share button uses the existing footer space when no city is selected (tap outside a city or pause to clear selection). This preserves battlefield/management geometry. It exports the current event prefix without stopping gameplay. Its note can have a game-time anchor. Exporting alone never clears or archives logs.
+- Gameplay offers no in-game log sharing or export; the reserved bottom strip stays empty during play. Export from **Home → History** only. Exporting alone never clears or archives logs, and storage warnings appear on the History screen.
 
 ## File contract
 
@@ -33,7 +33,7 @@
 - Routine no-action worker replies (including activity timestamp refreshes) do not force round/history checkpoints. Changed plan intent and existing lifecycle/action saves still do; pause/background/page exit save the latest live state. [Worker/recorder integration regression](../src/board/start-board.test.ts) protects aggregation at the actual snapshot boundary.
 - Saved rounds carry a log ID/event-count/game-time checkpoint. Reload resumes only a matching checkpoint and game version; mismatches preserve the old prefix and start explicitly partial coverage.
 - Home/restart retains interrupted logs rather than prompting to export. The archive is independent of the current round.
-- History compresses each match losslessly with LZ-String UTF-16, caching unchanged archived matches between writes. Existing uncompressed history is read intact and compressed on its next save; JSON exports stay uncompressed and unchanged. Ten busy 20-minute, three-enemy matches are covered by a persistence regression, without exporting or deleting logs.
+- History compresses each match losslessly with LZ-String UTF-16, caching unchanged archived matches between writes. Existing uncompressed history is read intact and compressed on its next save; JSON exports stay uncompressed and unchanged. Ten busy three-enemy matches exceeding the old budget are covered by a persistence regression, without exporting or deleting logs.
 - The archive allows 15 million uncompressed JSON characters and up to 2 million stored characters (roughly 4 MB UTF-16), with an 80% warning on either budget. Actual browser quota can be lower because other app data shares local storage. Budget/quota failures interrupt capture explicitly and retain the available prefix for export; gameplay continues. Cached event-size accounting includes aggregate replacement deltas, sequence/comma overhead and mutable metadata. No silent truncation/eviction; marking logs as sent does not free storage. Export and explicitly delete logs when space is eventually needed.
 - Storage failure can leave memory-only data. Browser/OS data clearing, abrupt termination and the latest unflushed second can lose logs. Local storage is not a permanent archive; export regularly.
 - Corrupt history is not overwritten automatically. Explicit confirmed deletion resets it. Multi-tab concurrent play/history editing is not synchronized; use one game tab.

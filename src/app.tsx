@@ -16,7 +16,7 @@ import { compileRoundSetup, type RoundSetup } from './game/upgrades/compile';
 import { createHistoryStore } from './match-history/app/history-store';
 import { localHistory } from './match-history/infra/local-history';
 import { HistoryScreen } from './match-history/ui/containers/history-screen';
-import { LiveLogControls, ResultNote } from './match-history/ui/containers/live-log';
+import { ResultNote } from './match-history/ui/containers/result-note';
 import type { AppUpdates } from './pwa/app-updates';
 import { AppHeader } from './ui/app-header';
 import { BotEditorEntry } from './ui/bot-editor-entry';
@@ -179,9 +179,6 @@ export function App({ updates }: { updates: AppUpdates }) {
                   onSnapshot={saveSnapshot}
                   observer={observer}
                   resultNote={<ResultNote store={historyStore} />}
-                  logControls={(checkpoint) => (
-                    <LiveLogControls store={historyStore} onCheckpoint={checkpoint} />
-                  )}
                   onHome={leaveGame}
                 />
               </section>

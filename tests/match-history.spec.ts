@@ -32,6 +32,10 @@ test('automatic local history batches logs, confirms Sent, reloads and deletes e
   await history.deleteAll();
   await history.shouldRetainHistoryOnDevice(0);
 });
+test('gameplay offers no in-game log sharing and keeps the strip empty', async ({ history }) => {
+  await history.shouldNotOfferInGameSharing();
+});
+
 test('canceled native sharing leaves unsent logs visible', async ({ history }) => {
   await history.openHome();
   await history.finishOrdinaryMatch();
