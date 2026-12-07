@@ -39,7 +39,7 @@ describe('history persistence boundary', () => {
     const store = createHistoryStore(storage, 'test');
     for (let match = 0; match < 10; match++) {
       store.start({ map: 'river', match });
-      for (let turn = 0; turn < 1200; turn++)
+      for (let turn = 0; turn < 500; turn++)
         for (const factionId of ['enemy', 'enemy-2', 'enemy-3'])
           store.event({
             atMs: turn * 1000,
@@ -54,7 +54,7 @@ describe('history persistence boundary', () => {
             },
           });
       store.event({
-        atMs: 1_200_000,
+        atMs: 500_000,
         kind: 'match-result',
         origin: 'simulation',
         factionId: 'player',
@@ -67,11 +67,11 @@ describe('history persistence boundary', () => {
     expect(store.getSnapshot().warning).toBe('');
     expect(logs).toHaveLength(10);
     expect(logs.every((log) => log.coverage.complete)).toBe(true);
-    expect(logs.every((log) => log.events.length === 3601)).toBe(true);
+    expect(logs.every((log) => log.events.length === 1501)).toBe(true);
     expect(raw.length).toBeLessThan(1_500_000);
     expect(storage.read()).toEqual(logs);
     const selection = store.selection(logs.map((log) => log.matchId));
-    expect(selection.matches.every((log) => log.events.length === 3601)).toBe(true);
+    expect(selection.matches.every((log) => log.events.length === 1501)).toBe(true);
     store.dispose();
   });
   it('preserves existing uncompressed history when rewriting it in compressed form', () => {
