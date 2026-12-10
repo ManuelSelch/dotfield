@@ -219,6 +219,7 @@ function chooseConversion(
   baselines: BaselineForecasts = new Map(),
   optionalRoles = true,
   budget?: DecisionWindow,
+  counterArtilleryTargets?: ReadonlySet<string>,
 ): AiAction | null {
   const owned = state.territories.filter((c) => c.owner === factionId);
   const producers = owned.filter((c) => cityType(c) === 'production');
@@ -228,9 +229,18 @@ function chooseConversion(
     trace?.block('conversion-economy-guard', 'decision');
     return null;
   }
-  // Optional Artillery/Watchtower/Airfield builds wait until no real offensive
-  // or assembly order is available; a Defender for a threat is always considered.
-  if (!optionalRoles) trace?.block('offense-available', 'conversion');
+  // Ordinary role builds wait for offense. Counterbattery evaluates artillery
+  // only, retaining the same cost, economy, source-safety and role-limit checks.
+  if (!optionalRoles && !counterArtilleryTargets) trace?.block('offense-available', 'conversion');
+  const reserved = new Set(
+    counterArtilleryTargets
+      ? Object.values(previousFactionPlans(state, factionId)).flatMap((plan) =>
+          plan && !terminalPlan(plan)
+            ? [...plan.resourceIds, plan.stagingId, plan.objectiveId]
+            : [],
+        )
+      : [],
+  );
   let best: AiAction | null = null;
   const hasWatchtower = owned.some((city) => cityType(city) === 'watchtower');
   const hasArtillery = owned.some((city) => cityType(city) === 'artillery');
@@ -243,6 +253,7 @@ function chooseConversion(
     trace?.block('role-already-built', 'conversion', { cityId: watchtowerRole.id });
   for (const city of producers) {
     if (budget?.expired()) break;
+    if (reserved.has(city.id)) continue;
     if (city.id === state.homeCityIds?.[factionId]) {
       trace?.block('city-is-home', 'conversion', { cityId: city.id });
       continue;
@@ -256,8 +267,8 @@ function chooseConversion(
       continue;
     }
     const economicCost = getTerritoryGrowthRate(state, city) * 5;
-    if (optionalRoles) {
-      if (!hasAirfield && hasBarrierOpportunity(state, city, factionId)) {
+    if (optionalRoles || counterArtilleryTargets) {
+      if (optionalRoles && !hasAirfield && hasBarrierOpportunity(state, city, factionId)) {
         const converted = convertCity(state, city.id, 'airfield', factionId);
         if (
           converted !== state &&
@@ -290,11 +301,16 @@ function chooseConversion(
             } else trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
           } else trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
         } else trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
-      } else if (!hasAirfield)
+      } else if (optionalRoles && !hasAirfield)
         trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
       const hasArtilleryRole = hasArtillery;
       const canArtilleryHit = artilleryTarget(state, { ...city, cityType: 'artillery' });
-      if (!hasArtilleryRole && city.units > CITY_CONVERSION_COST.artillery && canArtilleryHit) {
+      if (
+        !hasArtilleryRole &&
+        city.units > CITY_CONVERSION_COST.artillery &&
+        canArtilleryHit &&
+        (!counterArtilleryTargets || counterArtilleryTargets.has(canArtilleryHit.id))
+      ) {
         const converted = convertCity(state, city.id, 'artillery', factionId);
         if (converted !== state) {
           const horizon = grid(Math.max(10_000, knownHorizon(state)));
@@ -312,7 +328,15 @@ function chooseConversion(
             trace?.block('conversion-forecast-fails', 'conversion', { cityId: city.id });
           else if (!keepsHomeReserve(state, proposed, factionId))
             trace?.block('home-reserve', 'conversion', { cityId: city.id });
-          else if (score <= 0)
+          else if (
+            score <= 0 ||
+            (counterArtilleryTargets &&
+              !baseline.territories.some(
+                (target) =>
+                  counterArtilleryTargets.has(target.id) &&
+                  proposed.territories.find((city) => city.id === target.id)!.units < target.units,
+              ))
+          )
             trace?.block('artillery-not-useful', 'conversion', { cityId: city.id });
           else {
             const action: AiAction = {
@@ -329,6 +353,7 @@ function chooseConversion(
         trace?.block('artillery-not-useful', 'conversion', { cityId: city.id });
       else if (!hasArtilleryRole)
         trace?.block('below-conversion-cost', 'conversion', { cityId: city.id });
+      if (counterArtilleryTargets) continue;
       const canBuildWatchtower = !hasWatchtower && city.units > CITY_CONVERSION_COST.watchtower;
       if (canBuildWatchtower) {
         const threats = state.transfers.filter(
@@ -430,7 +455,12 @@ function selectAction(
   sharedBudget?: DecisionWindow,
   assemblyConstraint?: AssemblyConstraint,
   onPreparation?: (preparation: AssemblyPreparation) => void,
-) {
+): {
+  action: AiAction | null;
+  priority: number;
+  priorityOverride: boolean;
+  counterArtillery?: boolean;
+} {
   if (
     state.roundStatus !== 'playing' ||
     !state.rules.factions[factionId] ||
@@ -440,6 +470,18 @@ function selectAction(
     return { action: null, priority: Number.NEGATIVE_INFINITY, priorityOverride: false } as const;
   }
   const budget = sharedBudget ?? createBudget(options);
+  const bombardingGuns = new Set(
+    state.territories
+      .filter(
+        (city) =>
+          city.owner !== factionId &&
+          cityType(city) === 'artillery' &&
+          artilleryTarget(state, city)?.owner === factionId,
+      )
+      .map((city) => city.id),
+  );
+  // Retain evaluated captures for the reactive policy even through the pure API.
+  if (bombardingGuns.size && !trace) trace = new AiDecisionTraceCollector();
   const baselines: BaselineForecasts = new Map();
   const direct = chooseOrder(state, config, factionId, trace, baselines, budget.portion(0.5));
   const assembly = budget.expired()
@@ -507,6 +549,57 @@ function selectAction(
   const conversionPenalty =
     config.roleConversionPenalty ??
     Math.max(0, (config.attackScore - DEFAULT_AI.attackScore) * 0.9);
+  const cityIndex = new Map(state.territories.map((city, index) => [city.id, index]));
+  const orderIndex = (action: Exclude<AiAction, { type: 'convert' }>) =>
+    (action.type === 'airlift' ? state.territories.length ** 2 : 0) +
+    cityIndex.get(action.sourceId)! * state.territories.length +
+    cityIndex.get(action.targetId)!;
+  const evaluatedOrders = trace
+    ?.evaluatedActions()
+    .filter((action): action is Exclude<AiAction, { type: 'convert' }> => action.type !== 'convert')
+    .sort((a, b) => b.score - a.score || orderIndex(a) - orderIndex(b));
+  // Counterbattery must not hide an evaluated airborne rescue or active Relay
+  // recapture, even when another flight has a higher ordinary tactical score.
+  const urgentFlight = bombardingGuns.size
+    ? evaluatedOrders?.find(
+        (action) =>
+          action.type === 'airlift' &&
+          (incomingThreat(state, action.sourceId, factionId) ||
+            (action.kind === 'reinforce' && incomingThreat(state, action.targetId, factionId)) ||
+            (action.kind === 'attack' &&
+              state.relay &&
+              state.elapsedMs >= state.relay.activateAtMs &&
+              action.targetId === state.relay.cityId)),
+      )
+    : undefined;
+  if (urgentFlight)
+    return { action: urgentFlight, priority: urgentFlight.score, priorityOverride: true };
+  const gunCapture = evaluatedOrders?.find(
+    (action) => action.kind === 'attack' && bombardingGuns.has(action.targetId),
+  );
+  if (gunCapture)
+    return { action: gunCapture, priority: gunCapture.score, priorityOverride: false };
+  const counterArtillery =
+    !budget.expired() && bombardingGuns.size
+      ? chooseConversion(
+          state,
+          config,
+          factionId,
+          trace,
+          conversionPenalty,
+          baselines,
+          false,
+          budget,
+          bombardingGuns,
+        )
+      : null;
+  if (counterArtillery)
+    return {
+      action: counterArtillery,
+      priority: counterArtillery.score - conversionPenalty,
+      priorityOverride: false,
+      counterArtillery: true,
+    };
   const conversion = budget.expired()
     ? null
     : chooseConversion(
@@ -608,6 +701,7 @@ export function choosePlannedActionWithTrace(
     budget,
     config.decisionIntervalMs,
     !budget.truncated(),
+    tactical.counterArtillery === true,
   );
   if (budget.expired() || budget.truncated()) trace.block('decision-budget', 'decision');
   return {

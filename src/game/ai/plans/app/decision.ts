@@ -145,6 +145,7 @@ export function decidePlans(
   budget: DecisionBudget,
   decisionIntervalMs: number,
   candidatesComplete = true,
+  counterArtillery = false,
 ): { action: AiAction | null; plans: FactionPlans } {
   const previous = previousFactionPlans(state, factionId);
   if (
@@ -175,7 +176,7 @@ export function decidePlans(
     tactical && availableAttack(tactical) && offensive(tactical)
       ? tactical
       : ordered.find((candidate) => availableAttack(candidate) && offensive(candidate));
-  if (!main && attack && offensive(attack))
+  if (!main && !counterArtillery && attack && offensive(attack))
     main = createPlan(
       state,
       'capture-hold',
@@ -186,6 +187,7 @@ export function decidePlans(
     );
   if (
     !main &&
+    !counterArtillery &&
     preparation &&
     !counterReserved.has(preparation.objectiveId) &&
     !preparation.resourceIds.some((resource) => counterReserved.has(resource)) &&
@@ -297,9 +299,21 @@ export function decidePlans(
     )
       counterattack = cancel(counterattack, state, 'infeasible');
   }
+  // A safe counterbattery purchase may use an uncommitted city while plans
+  // wait, but never interrupts a ready main/counterattack action or spends their army.
+  const counterReservations = reservations(counterattack);
+  if (
+    !action &&
+    counterArtillery &&
+    tactical?.type === 'convert' &&
+    tactical.cityType === 'artillery' &&
+    !reserved.has(tactical.cityId) &&
+    !counterReservations.has(tactical.cityId)
+  )
+    action = tactical;
+
   // Independent neutral expansion uses only already forecast-evaluated actions,
   // after both plans have had priority. It never creates another persistent plan.
-  const counterReservations = reservations(counterattack);
   if (!action && main && !terminalPlan(main))
     action =
       ordered.find(
