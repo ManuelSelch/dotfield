@@ -394,39 +394,40 @@ export function startBoard(
     requestAiDecisions();
     publishAiActivity(state.roundStatus !== previous.roundStatus);
     const changed =
-      state.territories.some(
+      state !== previous &&
+      (state.territories.some(
         (node, index) =>
           node.units !== previous.territories[index].units ||
           node.owner !== previous.territories[index].owner ||
           node.cityType !== previous.territories[index].cityType,
       ) ||
-      state.transfers.length !== previous.transfers.length ||
-      state.arrivals.length !== previous.arrivals.length ||
-      state.transfers.reduce((sum, t) => sum + t.units, 0) !==
-        previous.transfers.reduce((sum, t) => sum + t.units, 0) ||
-      state.captureShields !== previous.captureShields ||
-      state.supplyRoutes !== previous.supplyRoutes ||
-      Object.keys(state.aircraft ?? {}).length !== Object.keys(previous.aircraft ?? {}).length ||
-      Object.values(state.aircraft ?? {}).some((p) => {
-        const old = previous.aircraft?.[p.homeId];
-        return (
-          !old ||
-          old.phase !== p.phase ||
-          old.cargo !== p.cargo ||
-          old.owner !== p.owner ||
-          old.tripId !== p.tripId ||
-          (['preparing', 'turnaround'].includes(p.phase) &&
-            Math.ceil((p.durationMs - p.elapsedMs) / 1000) !==
-              Math.ceil((old.durationMs - old.elapsedMs) / 1000))
-        );
-      }) ||
-      state.roundStatus !== previous.roundStatus ||
-      (!!state.relay &&
-        (Math.floor(state.elapsedMs / 1000) !== Math.floor(previous.elapsedMs / 1000) ||
-          Object.entries(state.relay.scoresMs).some(
-            ([id, score]) =>
-              Math.floor(score / 1000) !== Math.floor((previous.relay?.scoresMs[id] ?? 0) / 1000),
-          )));
+        state.transfers.length !== previous.transfers.length ||
+        state.arrivals.length !== previous.arrivals.length ||
+        state.transfers.reduce((sum, t) => sum + t.units, 0) !==
+          previous.transfers.reduce((sum, t) => sum + t.units, 0) ||
+        state.captureShields !== previous.captureShields ||
+        state.supplyRoutes !== previous.supplyRoutes ||
+        Object.keys(state.aircraft ?? {}).length !== Object.keys(previous.aircraft ?? {}).length ||
+        Object.values(state.aircraft ?? {}).some((p) => {
+          const old = previous.aircraft?.[p.homeId];
+          return (
+            !old ||
+            old.phase !== p.phase ||
+            old.cargo !== p.cargo ||
+            old.owner !== p.owner ||
+            old.tripId !== p.tripId ||
+            (['preparing', 'turnaround'].includes(p.phase) &&
+              Math.ceil((p.durationMs - p.elapsedMs) / 1000) !==
+                Math.ceil((old.durationMs - old.elapsedMs) / 1000))
+          );
+        }) ||
+        state.roundStatus !== previous.roundStatus ||
+        (!!state.relay &&
+          (Math.floor(state.elapsedMs / 1000) !== Math.floor(previous.elapsedMs / 1000) ||
+            Object.entries(state.relay.scoresMs).some(
+              ([id, score]) =>
+                Math.floor(score / 1000) !== Math.floor((previous.relay?.scoresMs[id] ?? 0) / 1000),
+            ))));
     if (citySelection && !managedCity()) clearCity();
     if (state.roundStatus !== 'playing') {
       drag.cancel();
@@ -435,15 +436,17 @@ export function startBoard(
     if (changed) onState(state);
     if (state.roundStatus !== previous.roundStatus)
       options.onSnapshot?.(session.state, session.phase, true);
+    // Animations use simulation time; callbacks between steps show the same frame.
     if (
-      changed ||
-      selection ||
-      state.transfers.length ||
-      previous.transfers.length ||
-      hasShieldFlash(state) ||
-      hasShieldFlash(previous) ||
-      hasAircraftAnimation(state) ||
-      hasAircraftAnimation(previous)
+      state !== previous &&
+      (changed ||
+        selection ||
+        state.transfers.length ||
+        previous.transfers.length ||
+        hasShieldFlash(state) ||
+        hasShieldFlash(previous) ||
+        hasAircraftAnimation(state) ||
+        hasAircraftAnimation(previous))
     )
       redraw();
     if (session.active) frameId = requestAnimationFrame(frame);

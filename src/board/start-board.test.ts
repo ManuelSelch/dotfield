@@ -672,6 +672,27 @@ describe('board lifecycle adapter', () => {
     board.frame(100000);
     expect(board.request).toHaveBeenCalledTimes(stoppedRequests);
   });
+  it('paints moving troops once per simulation step, even on a 120 Hz display', () => {
+    const board = harness([
+      { id: 'source', owner: 'player', units: 6, x: 0, y: 0 },
+      { id: 'target', owner: 'enemy', units: 20, x: 300, y: 0 },
+    ]);
+    const dispatch = vi.mocked(bindDrag).mock.lastCall![3];
+    dispatch('source', 'target');
+    const draw = vi.mocked(drawBoard);
+    const initial = draw.mock.lastCall![1];
+    expect(initial.transfers.length).toBeGreaterThan(0);
+    draw.mockClear();
+
+    for (let frame = 0; frame <= 12; frame++) board.frame((frame * 1000) / 120);
+
+    expect(draw.mock.calls.map(([, state]) => state.elapsedMs)).toEqual([50, 100]);
+    expect(draw.mock.lastCall![1].transfers[0].elapsedMs).toBeGreaterThan(
+      initial.transfers[0].elapsedMs,
+    );
+    board.stop();
+  });
+
   it('publishes partial dot losses even if group count and territory counters do not change', () => {
     const board = harness([
       { id: 'source', owner: 'player', units: 6, x: 0, y: 0 },

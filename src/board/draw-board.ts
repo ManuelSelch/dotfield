@@ -115,12 +115,14 @@ export function drawBoard(
   );
   ctx.fillStyle = '#c4cec2';
   ctx.globalAlpha = 0.5;
+  const dotRadius = 0.7;
+  ctx.beginPath();
   for (let x = 12; x < width; x += 24)
     for (let y = 12; y < height; y += 24) {
-      ctx.beginPath();
-      ctx.arc(x, y, 0.7, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(x + dotRadius, y);
+      ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
     }
+  ctx.fill();
 
   ctx.globalAlpha = 1;
   drawRiver(ctx, state.territories, state.river, width, height);

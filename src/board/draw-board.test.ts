@@ -32,22 +32,37 @@ vi.mock('./draw-artillery', () => ({
   drawArtilleryShots: vi.fn(),
 }));
 
-describe('board layer order', () => {
+function createCanvas() {
+  const context = {
+    setTransform: vi.fn(),
+    clearRect: vi.fn(),
+    beginPath: vi.fn(),
+    moveTo: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
+  };
+  const canvas = { width: 0, height: 0, getContext: () => context } as unknown as HTMLCanvasElement;
+  return { canvas, context };
+}
+
+describe('board layers', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it('fills the background grid once with disconnected circles', () => {
+    const { canvas, context } = createCanvas();
+    const state = { territories: [], transfers: [], rules: { factions: {} } };
+
+    drawBoard(canvas, state as never, 360, 480, 3);
+
+    expect(context.arc).toHaveBeenCalledTimes(300);
+    expect(context.moveTo).toHaveBeenCalledTimes(300);
+    expect(context.moveTo).toHaveBeenLastCalledWith(348.7, 468);
+    expect(context.arc).toHaveBeenLastCalledWith(348, 468, 0.7, 0, Math.PI * 2);
+    expect(context.fill).toHaveBeenCalledOnce();
+  });
+
   it('only highlights connected borders when Defensive Network is enabled', () => {
-    const context = {
-      setTransform: vi.fn(),
-      clearRect: vi.fn(),
-      beginPath: vi.fn(),
-      arc: vi.fn(),
-      fill: vi.fn(),
-    };
-    const canvas = {
-      width: 0,
-      height: 0,
-      getContext: () => context,
-    } as unknown as HTMLCanvasElement;
+    const { canvas } = createCanvas();
     const territories = [
       { id: 'home', owner: 'player', units: 10, x: 60, y: 100 },
       { id: 'neighbor', owner: 'player', units: 10, x: 180, y: 100 },
@@ -68,18 +83,7 @@ describe('board layer order', () => {
   });
 
   it('updates shared shield capacity after a city conversion without an ownership change', () => {
-    const context = {
-      setTransform: vi.fn(),
-      clearRect: vi.fn(),
-      beginPath: vi.fn(),
-      arc: vi.fn(),
-      fill: vi.fn(),
-    };
-    const canvas = {
-      width: 0,
-      height: 0,
-      getContext: () => context,
-    } as unknown as HTMLCanvasElement;
+    const { canvas } = createCanvas();
     const rules = { factions: { player: { connectedDefense: false } } };
     const state = {
       territories: [{ id: 'home', owner: 'player', units: 10, x: 60, y: 100 }],
@@ -100,18 +104,7 @@ describe('board layer order', () => {
   });
 
   it('draws city circles behind troops and counters above them', () => {
-    const context = {
-      setTransform: vi.fn(),
-      clearRect: vi.fn(),
-      beginPath: vi.fn(),
-      arc: vi.fn(),
-      fill: vi.fn(),
-    };
-    const canvas = {
-      width: 0,
-      height: 0,
-      getContext: () => context,
-    } as unknown as HTMLCanvasElement;
+    const { canvas } = createCanvas();
     const state = {
       territories: [],
       transfers: [],
