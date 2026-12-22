@@ -1,4 +1,5 @@
 import type { AiAction } from '@/game/ai/actions';
+import type { AirfieldAssault } from '@/game/ai/airfield-assault';
 import type { AssemblyPreparation } from '@/game/ai/assembly';
 import type { DecisionBudget } from '@/game/ai/budget';
 import { incomingThreat } from '@/game/ai/mobility';
@@ -87,11 +88,15 @@ function advancePlan(
     };
   }
   if (plan.phase === 'secure') return cancel(plan, state, 'objective-lost');
-  if (state.territories.find((city) => city.id === plan.stagingId)?.owner !== factionId)
+  if (
+    state.territories.find((city) => city.id === plan.stagingId)?.owner !== factionId ||
+    (plan.kind === 'airfield-assault' && state.aircraft?.[plan.stagingId]?.owner !== factionId)
+  )
     return cancel(plan, state, 'resources-lost');
   if (hasPendingPlanDelivery(state, plan, factionId))
     return { ...plan, updatedAtMs: state.elapsedMs };
-  if (state.elapsedMs - plan.updatedAtMs >= IDLE_TIMEOUT_MS) return cancel(plan, state, 'timeout');
+  if (plan.kind !== 'airfield-assault' && state.elapsedMs - plan.updatedAtMs >= IDLE_TIMEOUT_MS)
+    return cancel(plan, state, 'timeout');
   return plan;
 }
 
@@ -130,7 +135,9 @@ function planAction(plan: AssaultPlan, candidates: readonly AiAction[]): AiActio
       (action) =>
         action.type !== 'convert' &&
         action.targetId === plan.objectiveId &&
-        plan.resourceIds.includes(action.sourceId),
+        (plan.kind === 'airfield-assault'
+          ? action.type === 'airlift' && action.sourceId === plan.stagingId
+          : plan.resourceIds.includes(action.sourceId)),
     ) ?? null
   );
 }
@@ -148,6 +155,11 @@ export function decidePlans(
   candidatesComplete = true,
   counterArtillery = false,
   siegeAttack?: AiOrder,
+  airfield?: {
+    readonly proposal?: AirfieldAssault;
+    /** Undefined means the decision budget ran out before verification. */
+    readonly supply: (plan: AssaultPlan, donorId: string) => AiOrder | null | undefined;
+  },
 ): { action: AiAction | null; plans: FactionPlans } {
   const previous = previousFactionPlans(state, factionId);
   if (
@@ -158,6 +170,18 @@ export function decidePlans(
     return { action: null, plans: previous };
   let main = advancePlan(previous.main, state, factionId);
   let counterattack = advancePlan(previous.counterattack, state, factionId);
+  if (!emergency && !main && !counterattack && airfield?.proposal && tactical?.type === 'convert') {
+    const { siteId, targetId, donorId } = airfield.proposal;
+    main = createPlan(
+      state,
+      'airfield-assault',
+      targetId,
+      siteId,
+      donorId ? [siteId, donorId] : [siteId],
+      factionId,
+    );
+    return { action: tactical, plans: { main, counterattack } };
+  }
   if (!emergency && !main && !counterattack && siegeAttack && tactical?.type === 'convert') {
     main = createPlan(
       state,
@@ -232,7 +256,27 @@ export function decidePlans(
         phase: main.phase === 'secure' ? 'secure' : 'execute',
         updatedAtMs: state.elapsedMs,
       };
-    else if (
+    else if (main.kind === 'airfield-assault') {
+      const donor =
+        main.phase === 'prepare'
+          ? main.resourceIds.find((id) => id !== main!.stagingId)
+          : undefined;
+      if (donor && airfield && !budget.expired()) {
+        const supply = airfield.supply(main, donor);
+        if (supply) {
+          action = { ...supply, type: 'ground' };
+          main = { ...main, phase: 'execute', updatedAtMs: state.elapsedMs };
+        } else if (supply === null) main = cancel(main, state, 'infeasible');
+      } else if (
+        !donor &&
+        main.phase !== 'secure' &&
+        state.aircraft?.[main.stagingId]?.phase === 'ready' &&
+        !hasPendingPlanDelivery(state, main, factionId) &&
+        candidatesComplete &&
+        !budget.expired()
+      )
+        main = cancel(main, state, 'infeasible');
+    } else if (
       (main.phase === 'prepare' ||
         (main.phase === 'execute' && !hasPendingPlanDelivery(state, main, factionId))) &&
       preparation?.objectiveId === main.objectiveId &&
@@ -347,7 +391,17 @@ export function decidePlans(
     preparation &&
     tactical.sourceId === preparation.order.sourceId &&
     tactical.targetId === preparation.order.targetId;
-  if (!action && tactical && !offensive(tactical) && !preparationOrder) {
+  const unplannedAirfieldSupply =
+    main?.kind === 'airfield-assault' &&
+    tactical?.type !== 'convert' &&
+    tactical?.targetId === main.stagingId;
+  if (
+    !action &&
+    tactical &&
+    !offensive(tactical) &&
+    !preparationOrder &&
+    !unplannedAirfieldSupply
+  ) {
     const sourceId = tactical.type === 'convert' ? tactical.cityId : tactical.sourceId;
     if (!reserved.has(sourceId) && !counterReservations.has(sourceId)) action = tactical;
   }

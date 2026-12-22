@@ -13,7 +13,6 @@ import { shieldRechargeSource } from '@/game/features/network-shields';
 import { minimumTravelMultiplier } from '@/game/features/slow-zone';
 import { remainingTravelBound } from '@/game/route';
 import {
-  AIRCRAFT_PREPARATION_MS,
   AIR_DELIVERY_INTERVAL_MS,
   BATCH_SIZE,
   CITY_CONVERSION_COST,
@@ -23,6 +22,7 @@ import {
 } from '@/game/settings';
 import type { CityType, FactionId, SimulationState, TerritoryState } from '@/game/types';
 
+import { chooseAirfieldAssault, rehearseAirfield, type AirfieldAssault } from './airfield-assault';
 import { chooseArtillerySiege, type ArtillerySiege } from './artillery-siege';
 import { chooseAssembly, type AssemblyConstraint, type AssemblyPreparation } from './assembly';
 import {
@@ -38,7 +38,6 @@ import { forecastBattle } from './forecast';
 import { frontlineDistances } from './logistics';
 import {
   groundLegal,
-  hasBarrierOpportunity,
   incomingThreat,
   keepsHomeReserve,
   remainingDeliveryMs,
@@ -92,22 +91,28 @@ function chooseFlight(
   trace?: AiDecisionTraceCollector,
   baselines: BaselineForecasts = new Map(),
   budget?: DecisionBudget,
+  airfield?: { siteId: string; targetId?: string; hostileOnly?: boolean },
 ): AiAction | null {
   const distances = frontlineDistances(state, factionId);
   let best: AiAction | null = null;
   let bestIndex = Infinity;
+  const main = state.aiPlans?.[factionId]?.main;
+  const landing =
+    main?.kind === 'airfield-assault' && !terminalPlan(main) ? main.objectiveId : null;
   const targetPriority = (target: SimulationState['territories'][number]) =>
     target.owner === factionId && incomingThreat(state, target.id, factionId)
       ? 0
       : target.id === state.relay?.cityId && target.owner !== factionId
         ? 1
-        : target.owner !== factionId
+        : target.id === landing
           ? 2
-          : 3;
+          : target.owner !== factionId
+            ? 3
+            : 4;
   const targets = [...state.territories].sort((a, b) => targetPriority(a) - targetPriority(b));
   for (const source of state.territories) {
     if (budget?.expired()) break;
-    if (source.owner !== factionId) continue;
+    if (source.owner !== factionId || (airfield && source.id !== airfield.siteId)) continue;
     const planeState = state.aircraft?.[source.id];
     if (!planeState) continue;
     if (planeState.phase !== 'ready') {
@@ -125,6 +130,14 @@ function chooseFlight(
     for (const target of targets) {
       if (budget?.expired()) break;
       if (target.id === source.id) continue;
+      if (
+        airfield &&
+        ((airfield.targetId && target.id !== airfield.targetId) ||
+          target.owner === factionId ||
+          (airfield.hostileOnly && target.owner === 'neutral') ||
+          groundLegal(state, source, target))
+      )
+        continue;
       const launched = launchAircraft(state, source.id, target.id, factionId);
       if (launched === state) {
         trace?.block('no-target', 'airlift', { sourceId: source.id, targetId: target.id });
@@ -192,6 +205,23 @@ function chooseFlight(
   return best;
 }
 
+function forecastAssaultFlight(
+  state: SimulationState,
+  config: AiConfig,
+  factionId: string,
+  budget: DecisionBudget,
+  siteId: string,
+  targetId?: string,
+  hostileOnly?: boolean,
+): AiOrder | null {
+  const flight = chooseFlight(state, config, factionId, undefined, undefined, budget, {
+    siteId,
+    targetId,
+    hostileOnly,
+  });
+  return flight?.type === 'airlift' ? flight : null;
+}
+
 function distanceToTransfer(
   city: { x: number; y: number },
   transfer: SimulationState['transfers'][number],
@@ -257,8 +287,6 @@ function chooseConversion(
   let best: AiAction | null = null;
   const hasWatchtower = owned.some((city) => cityType(city) === 'watchtower');
   const hasArtillery = owned.some((city) => cityType(city) === 'artillery');
-  const hasAirfield = owned.find((city) => cityType(city) === 'airfield');
-  if (hasAirfield) trace?.block('role-already-built', 'conversion', { cityId: hasAirfield.id });
   const artilleryRole = owned.find((city) => cityType(city) === 'artillery');
   if (artilleryRole) trace?.block('role-already-built', 'conversion', { cityId: artilleryRole.id });
   const watchtowerRole = owned.find((city) => cityType(city) === 'watchtower');
@@ -274,41 +302,6 @@ function chooseConversion(
     }
     const economicCost = getTerritoryGrowthRate(state, city) * 5;
     if (optionalRoles || counterArtilleryTargets) {
-      if (optionalRoles && !hasAirfield && hasBarrierOpportunity(state, city, factionId)) {
-        const converted = convertCity(state, city.id, 'airfield', factionId);
-        if (
-          converted !== state &&
-          converted.territories.find((c) => c.id === city.id)!.units >= 2
-        ) {
-          // Consider the same legal supply order the next decision would choose.
-          // Replay its real launch cadence/garrison cost during preparation; never
-          // pretend that a nonproducer manufactures its own 100-troop cargo.
-          const supply = chooseOrder(converted, config, factionId, undefined, undefined, budget);
-          const supplied =
-            supply?.kind === 'reinforce' && supply.targetId === city.id
-              ? dispatchUnits(converted, supply.sourceId, supply.targetId, factionId)
-              : converted;
-          if (budget?.expired()) break;
-          const prepared = forecastBattle(supplied, AIRCRAFT_PREPARATION_MS);
-          // A conversion must enable an actual successful flight, not merely see a
-          // mountain. This includes preparation, target growth and home-loss risk.
-          const flight = chooseFlight(prepared, config, factionId, undefined, undefined, budget);
-          if (flight?.type === 'airlift' && flight.sourceId === city.id) {
-            const score = flight.score * 0.7 - economicCost;
-            if (score > 0) {
-              const action: AiAction = {
-                type: 'convert',
-                cityId: city.id,
-                cityType: 'airfield',
-                score,
-              };
-              trace?.consider(action, score - conversionPenalty);
-              if (!best || score > best.score) best = action;
-            } else trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
-          } else trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
-        } else trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
-      } else if (optionalRoles && !hasAirfield)
-        trace?.block('airfield-not-useful', 'conversion', { cityId: city.id });
       const hasArtilleryRole = hasArtillery;
       const canArtilleryHit = artilleryTarget(state, { ...city, cityType: 'artillery' });
       if (
@@ -467,6 +460,7 @@ function selectAction(
   priorityOverride: boolean;
   counterArtillery?: boolean;
   siege?: ArtillerySiege;
+  airfield?: AirfieldAssault;
 } {
   if (
     state.roundStatus !== 'playing' ||
@@ -487,11 +481,12 @@ function selectAction(
       )
       .map((city) => city.id),
   );
-  const mayBuildSiege = !Object.values(previousFactionPlans(state, factionId)).some(
-    (plan) => plan && !terminalPlan(plan),
-  );
-  // Retain evaluated alternatives for artillery policies even through the pure API.
-  if ((bombardingGuns.size || mayBuildSiege) && !trace) trace = new AiDecisionTraceCollector();
+  const plans = previousFactionPlans(state, factionId);
+  const mayStartOperation = !Object.values(plans).some((plan) => plan && !terminalPlan(plan));
+  const activeAirfield = plans.main?.kind === 'airfield-assault' && !terminalPlan(plans.main);
+  // Retain evaluated alternatives for operation policies even through the pure API.
+  if ((bombardingGuns.size || mayStartOperation || activeAirfield) && !trace)
+    trace = new AiDecisionTraceCollector();
   const baselines: BaselineForecasts = new Map();
   const direct = chooseOrder(state, config, factionId, trace, baselines, budget.portion(0.5));
   const assembly = budget.expired()
@@ -568,10 +563,10 @@ function selectAction(
     ?.evaluatedActions()
     .filter((action): action is Exclude<AiAction, { type: 'convert' }> => action.type !== 'convert')
     .sort((a, b) => b.score - a.score || orderIndex(a) - orderIndex(b));
-  // Counterbattery must not hide an evaluated airborne rescue or active Relay
-  // recapture, even when another flight has a higher ordinary tactical score.
+  // Construction and the planned landing must not hide an evaluated airborne
+  // rescue or active Relay recapture, even when another flight scores higher.
   const urgentFlight =
-    bombardingGuns.size || mayBuildSiege
+    bombardingGuns.size || mayStartOperation || activeAirfield
       ? evaluatedOrders?.find(
           (action) =>
             action.type === 'airlift' &&
@@ -583,7 +578,7 @@ function selectAction(
                 action.targetId === state.relay.cityId)),
         )
       : undefined;
-  if (urgentFlight && bombardingGuns.size)
+  if (urgentFlight && (bombardingGuns.size || activeAirfield))
     return { action: urgentFlight, priority: urgentFlight.score, priorityOverride: true };
   const gunCapture = evaluatedOrders?.find(
     (action) => action.kind === 'attack' && bombardingGuns.has(action.targetId),
@@ -612,19 +607,21 @@ function selectAction(
       counterArtillery: true,
     };
   const offensiveOrder = evaluatedOrders?.find((action) => action.kind !== 'reinforce');
-  if (mayBuildSiege && !urgentFlight && offensiveOrder?.kind === 'expand' && !budget.expired()) {
+  if (
+    mayStartOperation &&
+    !urgentFlight &&
+    offensiveOrder?.kind !== 'attack' &&
+    !budget.expired()
+  ) {
     const owned = state.territories.filter((city) => city.owner === factionId);
     const producers = owned.filter((city) => cityType(city) === 'production');
-    const siege = canSpareProducer(owned, producers)
-      ? chooseArtillerySiege(
-          state,
-          config,
-          factionId,
-          producers.filter((city) => !conversionSiteBlock(state, city, factionId)),
-          baselines,
-          budget.portion(0.5),
-        )
-      : undefined;
+    const sites = canSpareProducer(owned, producers)
+      ? producers.filter((city) => !conversionSiteBlock(state, city, factionId))
+      : [];
+    const siege =
+      offensiveOrder?.kind === 'expand' && sites.length
+        ? chooseArtillerySiege(state, config, factionId, sites, baselines, budget.portion(0.5))
+        : undefined;
     if (siege) {
       const action = {
         type: 'convert',
@@ -634,6 +631,37 @@ function selectAction(
       } as const;
       trace?.consider(action);
       return { action, priority: action.score, priorityOverride: false, siege };
+    }
+    if (sites.length && !owned.some((city) => cityType(city) === 'airfield') && !budget.expired()) {
+      const window = budget.portion(0.65);
+      const airfield = chooseAirfieldAssault(
+        state,
+        sites,
+        factionId,
+        config,
+        window,
+        (prepared, siteId, targetId) =>
+          forecastAssaultFlight(
+            prepared,
+            config,
+            factionId,
+            window,
+            siteId,
+            targetId,
+            offensiveOrder?.kind === 'expand',
+          ),
+      );
+      if (airfield) {
+        const action = {
+          type: 'convert',
+          cityType: 'airfield',
+          cityId: airfield.siteId,
+          score: airfield.score,
+        } as const;
+        trace?.consider(action);
+        return { action, priority: action.score, priorityOverride: false, airfield };
+      }
+      if (!window.expired()) trace?.block('airfield-not-useful', 'conversion');
     }
   }
   const conversion = budget.expired()
@@ -739,6 +767,26 @@ export function choosePlannedActionWithTrace(
     !budget.truncated(),
     tactical.counterArtillery === true,
     tactical.siege?.attack,
+    {
+      proposal: tactical.airfield,
+      supply: (plan, donorId) => {
+        const window = budget.portion(0.75);
+        const result = rehearseAirfield(
+          state,
+          plan.stagingId,
+          factionId,
+          config,
+          window,
+          (prepared, siteId, targetId) =>
+            forecastAssaultFlight(prepared, config, factionId, window, siteId, targetId),
+          donorId,
+          plan.objectiveId,
+        );
+        if (window.expired()) return undefined;
+        if (result?.supply) trace.consider({ ...result.supply, type: 'ground' });
+        return result?.supply ?? null;
+      },
+    },
   );
   if (budget.expired() || budget.truncated()) trace.block('decision-budget', 'decision');
   return {

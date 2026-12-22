@@ -1,4 +1,4 @@
-export type PlanKind = 'capture-hold' | 'limited-counterattack';
+export type PlanKind = 'capture-hold' | 'airfield-assault' | 'limited-counterattack';
 export type PlanPhase = 'prepare' | 'execute' | 'secure' | 'finish' | 'cancel';
 
 /** IDs name real cities, never virtual armies or promised future production. */
@@ -31,6 +31,12 @@ export interface PlanDefinition {
 
 export const PLAN_DEFINITIONS: Readonly<Record<PlanKind, PlanDefinition>> = {
   'capture-hold': { kind: 'capture-hold', maxDurationMs: 90_000, maxResources: 6, secureMs: 3_000 },
+  'airfield-assault': {
+    kind: 'airfield-assault',
+    maxDurationMs: 60_000,
+    maxResources: 2,
+    secureMs: 3_000,
+  },
   'limited-counterattack': {
     kind: 'limited-counterattack',
     maxDurationMs: 15_000,

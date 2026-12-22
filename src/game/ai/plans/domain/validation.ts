@@ -72,7 +72,12 @@ export function isFactionPlans(
 ): value is FactionPlans {
   if (!record(value) || Object.keys(value).some((key) => key !== 'main' && key !== 'counterattack'))
     return false;
-  if (!(value.main === null || validPlan(value.main, 'capture-hold'))) return false;
+  if (!(
+    value.main === null ||
+    validPlan(value.main, 'capture-hold') ||
+    validPlan(value.main, 'airfield-assault')
+  ))
+    return false;
   if (!(value.counterattack === null || validPlan(value.counterattack, 'limited-counterattack')))
     return false;
   const plans = [value.main, value.counterattack].filter(
