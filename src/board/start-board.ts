@@ -22,6 +22,7 @@ import { recordDecision, type AiActivity, type RecordedAiDecision } from './enem
 import { groundOrderFeedback } from './ground-order-feedback';
 import { screenPoint } from './layout';
 import { TERRITORIES } from './map';
+import { createWorkloadSampler, type WorkloadRates } from './workload';
 
 export interface BoardCitySelection {
   cityId: string;
@@ -36,6 +37,7 @@ interface BoardOptions {
   onSnapshot?: (state: SimulationState, phase: SessionPhase, force?: boolean) => void;
   onAiDecision?: (decision: RecordedAiDecision) => void;
   onAiActivity?: (activity: Readonly<Record<string, AiActivity>>) => void;
+  onWorkload?: (rates: WorkloadRates | null) => void;
   rules?: RulesInput;
   river?: River;
   terrain?: Terrain;
@@ -88,6 +90,8 @@ export function startBoard(
   const decisionPrefix = crypto.randomUUID();
   session.setHidden(document.hidden);
   if (options.autoStart !== false) session.start();
+  const workload = options.onWorkload && createWorkloadSampler(options.onWorkload);
+  workload?.setActive(session.active);
   let disposed = false;
   let state = session.state;
   let selection: DragSelection | null = null;
@@ -177,6 +181,7 @@ export function startBoard(
     );
   }
   function redraw() {
+    const startedAt = workload?.sampleStart();
     const bounds = canvas.getBoundingClientRect();
     drawBoard(
       canvas,
@@ -188,6 +193,7 @@ export function startBoard(
       citySelection?.targeting === 'fly',
       citySelection?.cityId,
     );
+    workload?.sampleEnd('board', startedAt);
   }
   const drag = bindBoardInput(
     canvas,
@@ -373,6 +379,7 @@ export function startBoard(
           state: decisionState,
           factionId,
           config,
+          ...(workload && { measureWorkload: true }),
         } satisfies AiWorkerRequest);
       } catch {
         log('ai-failed', factionId, {
@@ -389,7 +396,9 @@ export function startBoard(
     session.setHidden(document.hidden);
     if (disposed || !session.active) return;
     const previous = state;
+    const startedAt = workload?.sampleStart();
     state = session.frame(timestamp);
+    workload?.sampleEnd('simulation', startedAt);
     drag.validate();
     requestAiDecisions();
     publishAiActivity(state.roundStatus !== previous.roundStatus);
@@ -449,14 +458,20 @@ export function startBoard(
         hasAircraftAnimation(previous))
     )
       redraw();
+    workload?.update();
+    workload?.setActive(session.active);
     if (session.active) frameId = requestAnimationFrame(frame);
   }
   if (aiWorker) {
     aiWorker.onmessage = (event: MessageEvent<AiWorkerResponse>) => {
-      const { requestId: id, factionId, action, trace, plans } = event.data;
+      const { requestId: id, factionId, action, trace, plans, workload: workerSample } = event.data;
       const pending = pendingAi.get(id);
       if (pending?.factionId !== factionId || !pendingAi.delete(id) || disposed) return;
       session.setHidden(document.hidden);
+      if (workload && workerSample && session.active && !pending.invalidated) {
+        const offset = workerSample.timeOrigin - performance.timeOrigin;
+        workload.record('worker', offset + workerSample.startedAt, offset + workerSample.endedAt);
+      }
       const decisionId = `${decisionPrefix}-${id}`;
       log('ai-decision', factionId, {
         decisionId,
@@ -531,11 +546,15 @@ export function startBoard(
     }
   }
   function onVisibilityChange() {
-    if (document.hidden) dropPending('background');
+    if (document.hidden) {
+      dropPending('background');
+      workload?.setActive(false);
+    }
     cancelAnimationFrame(frameId);
     drag.cancel();
     clearCity();
     session.setHidden(document.hidden);
+    workload?.setActive(session.active);
     publishAiActivity(true);
     options.onSnapshot?.(session.state, session.phase, true);
     if (session.active) frameId = requestAnimationFrame(frame);
@@ -582,7 +601,9 @@ export function startBoard(
           reason: 'restart',
         });
     if (action === 'pause') dropPending('pause');
+    if (action === 'pause' || action === 'restart') workload?.setActive(false);
     session[action]();
+    workload?.setActive(session.active);
     if (action === 'restart') {
       pendingAi.clear();
       evaluations.clear();

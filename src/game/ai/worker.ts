@@ -11,6 +11,7 @@ export interface AiWorkerRequest {
   readonly state: SimulationState;
   readonly factionId: FactionId;
   readonly config: AiConfig;
+  readonly measureWorkload?: true;
 }
 
 export interface AiWorkerResponse {
@@ -19,15 +20,21 @@ export interface AiWorkerResponse {
   readonly action: AiAction | null;
   readonly trace: AiDecisionTrace;
   readonly plans: FactionPlans;
+  readonly workload?: { timeOrigin: number; startedAt: number; endedAt: number };
   /** Compatibility for ground-only coordinators. New consumers execute action. */
   readonly order: AiOrder | null;
 }
 
 self.onmessage = (event: MessageEvent<AiWorkerRequest>) => {
-  const { requestId, state, factionId, config } = event.data;
+  const { requestId, state, factionId, config, measureWorkload } = event.data;
+  const startedAt = measureWorkload ? performance.now() : undefined;
   const { action, trace, plans } = choosePlannedActionWithTrace(state, config, factionId, {
     budgetMs: AI_DECISION_BUDGET_MS,
   });
+  const workload =
+    startedAt === undefined
+      ? undefined
+      : { timeOrigin: performance.timeOrigin, startedAt, endedAt: performance.now() };
   const order =
     action?.type === 'ground'
       ? {
@@ -44,5 +51,6 @@ self.onmessage = (event: MessageEvent<AiWorkerRequest>) => {
     trace,
     plans,
     order,
+    ...(workload && { workload }),
   } satisfies AiWorkerResponse);
 };

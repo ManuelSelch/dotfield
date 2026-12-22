@@ -11,6 +11,12 @@ npm run dev
 
 Open the URL printed by Vite. The development server listens on the network so a phone on the same Wi-Fi can connect. Do not expose it to the public internet.
 
+## Measure match workload
+
+- Open `/?workload=1` and start a match. The header reports **Board**, **Sim**, and **AI** as milliseconds of work per second over the last 10 seconds. The readout updates at most once a second. Pause freezes it; resuming, returning from the background, or restarting collects a fresh window.
+- **Board** is main-thread Canvas submission and layout reads, not GPU time. **Sim** measures the live simulation step, including synchronous AI when no worker is used. **AI** measures completed worker decisions using worker-side timing, not time spent waiting for a reply. The worker and main thread can overlap, so don't add the numbers as a device utilization percentage.
+- Compare the same busy match on the phone at similar brightness and power conditions. The readout doesn't report device temperature, GPU usage, or power draw. Remove the query parameter to turn sampling off.
+
 ## Build and verify
 
 ```sh

@@ -156,12 +156,13 @@ export function App({ updates }: { updates: AppUpdates }) {
     setSaved(null);
     setSetup({ ...compiled, relay: preview.relay, generated: { seed: preview.seed, preferences } });
   }
+  const workloadEnabled = !!setup && new URLSearchParams(location.search).get('workload') === '1';
   return (
     <>
       <main className="app-safe-area flex h-full min-h-0 w-full flex-col">
         <div className="app-viewport">
           <div className={`app-shell${setup ? ' app-shell--playing' : ' app-shell--home'}`}>
-            <AppHeader>
+            <AppHeader workloadEnabled={workloadEnabled}>
               <ConnectionBadge updates={updates} playing={!!setup} editing={!!editor} />
             </AppHeader>
             {setup ? (
@@ -178,6 +179,7 @@ export function App({ updates }: { updates: AppUpdates }) {
                   initialPhase={saved?.phase}
                   onSnapshot={saveSnapshot}
                   observer={observer}
+                  workloadEnabled={workloadEnabled}
                   resultNote={<ResultNote store={historyStore} />}
                   onHome={leaveGame}
                 />

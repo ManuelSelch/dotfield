@@ -14,6 +14,7 @@ import type { SimulationState } from '@/game/types';
 import type { CityTargetMode } from './city-controls-model';
 import type { AiActivity, RecordedAiDecision } from './enemy-dashboard';
 import { startBoard, type BoardCitySelection } from './start-board';
+import type { WorkloadRates } from './workload';
 
 export function useBoardSession(
   canvas: RefObject<HTMLCanvasElement | null>,
@@ -28,6 +29,7 @@ export function useBoardSession(
   terrain?: Terrain,
   relay?: import('@/game/relay').RelayDefinition,
   observer?: SessionObserver,
+  onWorkload?: (rates: WorkloadRates | null) => void,
 ) {
   const controller = useRef<ReturnType<typeof startBoard> | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -55,6 +57,7 @@ export function useBoardSession(
       onAiDecision: (decision) =>
         setAiDecisions((current) => ({ ...current, [decision.factionId]: decision })),
       onAiActivity: setAiActivity,
+      onWorkload,
       rules,
       river,
       terrain,
@@ -80,6 +83,7 @@ export function useBoardSession(
     terrain,
     relay,
     observer,
+    onWorkload,
   ]);
   function restart() {
     setAiDecisions({});

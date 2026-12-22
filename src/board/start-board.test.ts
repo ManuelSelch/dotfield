@@ -14,6 +14,7 @@ import { bindKeyboard } from './bind-keyboard';
 import { drawBoard } from './draw-board';
 import { TERRITORIES } from './map';
 import { startBoard } from './start-board';
+import type { WorkloadRates } from './workload';
 
 vi.mock('./draw-board', () => ({ drawBoard: vi.fn() }));
 vi.mock('./bind-drag', () => ({
@@ -32,6 +33,7 @@ function harness(
   ai: AiConfig | null = null,
   autoStart = true,
   search = '',
+  onWorkload?: (rates: WorkloadRates | null) => void,
 ) {
   let callback = (_time: number) => {};
   const request = vi.fn((next: (time: number) => void) => {
@@ -81,6 +83,7 @@ function harness(
     onFeedback,
     onAiDecision,
     onAiActivity,
+    onWorkload,
     observer: { start: vi.fn(), event: onGameEvent },
   });
   return {
@@ -110,7 +113,7 @@ function harness(
 }
 
 describe('worker dashboard lifecycle', () => {
-  function workerHarness() {
+  function workerHarness(onWorkload?: (rates: WorkloadRates | null) => void) {
     class WorkerStub {
       static instance: WorkerStub;
       constructor() {
@@ -123,14 +126,46 @@ describe('worker dashboard lifecycle', () => {
       onmessageerror?: () => void;
     }
     vi.stubGlobal('Worker', WorkerStub);
-    const board = harness(TERRITORIES, DEFAULT_AI);
+    const board = harness(TERRITORIES, DEFAULT_AI, true, '', onWorkload);
     board.frame(0);
     board.frame(1850);
     return { board, worker: WorkerStub.instance };
   }
+
+  it('reports Canvas work and converts worker intervals without counting message latency', () => {
+    let time = 0;
+    vi.stubGlobal('performance', { now: () => time, timeOrigin: 20_000 });
+    const publish = vi.fn();
+    vi.mocked(drawBoard).mockImplementationOnce(() => {
+      time += 20;
+    });
+    const { board, worker } = workerHarness(publish);
+    const request = worker.postMessage.mock.lastCall![0];
+    expect(request.measureWorkload).toBe(true);
+
+    time = 5_000;
+    worker.onmessage!({
+      data: {
+        requestId: request.requestId,
+        factionId: request.factionId,
+        action: null,
+        order: null,
+        trace: new AiDecisionTraceCollector().finish(null),
+        plans: { main: null, counterattack: null },
+        workload: { timeOrigin: 20_100, startedAt: 2_000, endedAt: 2_050 },
+      },
+    });
+    time = 10_000;
+    board.frame(10_000);
+
+    expect(publish.mock.calls).toEqual([[null], [{ board: 2, simulation: 0, worker: 5 }]]);
+    board.stop();
+  });
+
   it('publishes pending status before replies and counts repeated no-action results', () => {
     const { board, worker } = workerHarness();
     expect(worker.postMessage).toHaveBeenCalledOnce();
+    expect(worker.postMessage.mock.lastCall![0]).not.toHaveProperty('measureWorkload');
     expect(board.onGameEvent).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'ai-request', origin: 'ai', factionId: 'enemy' }),
     );

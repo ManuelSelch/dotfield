@@ -26,9 +26,12 @@ import { RegionControls } from './region-controls';
 import { TerritoryDetails } from './territory-details';
 import { TransferDetails } from './transfer-details';
 import { useBoardSession } from './use-board-session';
+import { createWorkloadStore } from './workload';
+import { WorkloadReadout } from './workload-readout';
 
 interface FieldCanvasProps {
   observer?: SessionObserver;
+  workloadEnabled?: boolean;
   resultNote?: ReactNode;
   relay?: import('@/game/relay').RelayDefinition;
   territories?: readonly Territory[];
@@ -56,9 +59,14 @@ export function FieldCanvas({
   initialPhase,
   onSnapshot,
   observer,
+  workloadEnabled = false,
   resultNote,
 }: FieldCanvasProps = {}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const workload = useMemo(
+    () => (workloadEnabled ? createWorkloadStore() : null),
+    [workloadEnabled],
+  );
   const session = useBoardSession(
     canvasRef,
     territories,
@@ -72,6 +80,7 @@ export function FieldCanvas({
     terrain,
     relay,
     observer,
+    workload?.publish,
   );
   const { state, phase } = session;
   const [dashboardOpen, setDashboardOpen] = useState(false);
@@ -120,6 +129,9 @@ export function FieldCanvas({
 
   return (
     <>
+      {workload && state.roundStatus === 'playing' && (
+        <WorkloadReadout store={workload} paused={phase === 'paused'} />
+      )}
       {state.relay ? (
         <RelayScoreboard state={state} phase={phase} />
       ) : (

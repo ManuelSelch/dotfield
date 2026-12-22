@@ -54,6 +54,7 @@ describe.each([false, true])('worker action contract (relay %s)', (relay) => {
         factionId,
         config: DEFAULT_AI,
         state: structuredClone(state),
+        ...(relay && { measureWorkload: true }),
       };
       const snapshot = structuredClone(request);
       const postMessage = vi.fn();
@@ -63,6 +64,14 @@ describe.each([false, true])('worker action contract (relay %s)', (relay) => {
       worker.onmessage({ data: request } as MessageEvent<AiWorkerRequest>);
       const response = postMessage.mock.calls[0][0] as AiWorkerResponse;
       expect(response).toMatchObject({ requestId: 42, factionId, action: { type } });
+      if (relay) {
+        expect(response.workload).toEqual({
+          timeOrigin: performance.timeOrigin,
+          startedAt: expect.any(Number),
+          endedAt: expect.any(Number),
+        });
+        expect(response.workload!.endedAt).toBeGreaterThanOrEqual(response.workload!.startedAt);
+      } else expect(response).not.toHaveProperty('workload');
       expect(response.action).toEqual(chooseAction(state, DEFAULT_AI, factionId));
       const planned = choosePlannedActionWithTrace(state, DEFAULT_AI, factionId);
       expect(response.trace).toEqual(planned.trace);
