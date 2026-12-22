@@ -21,7 +21,6 @@ export function WorkloadReadout({
   useLayoutEffect(() => setTarget(document.getElementById('game-workload-slot')), []);
   if (!target) return null;
 
-  const status = paused ? 'Paused' : !rates ? 'Collecting' : null;
   return createPortal(
     <section
       aria-label="Match workload"
@@ -41,8 +40,8 @@ export function WorkloadReadout({
           </div>
         ))}
       </dl>
-      {status && (
-        <span className="mt-0.5 block text-center text-[10px] text-[#526459]">{status}</span>
+      {paused && (
+        <span className="mt-0.5 block text-center text-[10px] text-[#526459]">Paused</span>
       )}
     </section>,
     target,

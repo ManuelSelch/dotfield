@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { FieldCanvas } from './board/field-canvas';
 import { generateMap, enemyIds, newMapSeed } from './board/generate-map';
+import { readWorkloadPreference, writeWorkloadPreference } from './board/workload-preference';
 import type { SessionObserver } from './game/events';
 import {
   normalizeMatchPreferences,
@@ -35,6 +36,7 @@ export function App({ updates }: { updates: AppUpdates }) {
     ),
   );
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [workloadEnabled, setWorkloadEnabled] = useState(readWorkloadPreference);
   useEffect(() => {
     const flush = () => historyStore.flush();
     window.addEventListener('pagehide', flush);
@@ -156,13 +158,16 @@ export function App({ updates }: { updates: AppUpdates }) {
     setSaved(null);
     setSetup({ ...compiled, relay: preview.relay, generated: { seed: preview.seed, preferences } });
   }
-  const workloadEnabled = !!setup && new URLSearchParams(location.search).get('workload') === '1';
+  function changeWorkloadPreference(enabled: boolean) {
+    setWorkloadEnabled(enabled);
+    writeWorkloadPreference(enabled);
+  }
   return (
     <>
       <main className="app-safe-area flex h-full min-h-0 w-full flex-col">
         <div className="app-viewport">
           <div className={`app-shell${setup ? ' app-shell--playing' : ' app-shell--home'}`}>
-            <AppHeader workloadEnabled={workloadEnabled}>
+            <AppHeader workloadEnabled={!!setup && workloadEnabled}>
               <ConnectionBadge updates={updates} playing={!!setup} editing={!!editor} />
             </AppHeader>
             {setup ? (
@@ -196,6 +201,8 @@ export function App({ updates }: { updates: AppUpdates }) {
             ) : (
               <HomeScreen
                 onHistory={() => setHistoryOpen(true)}
+                workloadEnabled={workloadEnabled}
+                onWorkloadChange={changeWorkloadPreference}
                 onEditLogic={(enemy, name) => setEditor({ enemy, name })}
                 map={preview}
                 preferences={preferences}

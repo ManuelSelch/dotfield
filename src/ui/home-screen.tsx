@@ -17,6 +17,8 @@ export function HomeScreen({
   onPlay,
   onEditLogic,
   onHistory,
+  workloadEnabled,
+  onWorkloadChange,
 }: {
   onHistory?: () => void;
   onEditLogic: (enemy: string, name: string) => void;
@@ -25,6 +27,8 @@ export function HomeScreen({
   onChange: (value: MatchPreferences) => void;
   onReroll: () => void;
   onPlay: () => void;
+  workloadEnabled: boolean;
+  onWorkloadChange: (enabled: boolean) => void;
 }) {
   const selected = preferences.upgrades.player ?? [];
   return (
@@ -66,11 +70,22 @@ export function HomeScreen({
                 onAiBehaviors={(value) => onChange({ ...preferences, aiBehaviors: value })}
               />
             </div>
-            {onHistory && (
-              <Button variant="subtle" color="#53645a" mih={44} onClick={onHistory}>
-                History
+            <div className="flex items-center gap-1.5">
+              {onHistory && (
+                <Button variant="subtle" color="#53645a" mih={44} onClick={onHistory}>
+                  History
+                </Button>
+              )}
+              <Button
+                variant={workloadEnabled ? 'light' : 'subtle'}
+                color={workloadEnabled ? '#267c72' : '#53645a'}
+                mih={44}
+                aria-pressed={workloadEnabled}
+                onClick={() => onWorkloadChange(!workloadEnabled)}
+              >
+                Workload
               </Button>
-            )}
+            </div>
             <div className="home-play-slot">
               <Button
                 className="home-reroll"

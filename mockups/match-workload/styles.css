@@ -33,7 +33,11 @@ body { margin: 0; }
   border: 1px solid #dfe5dc;
   border-radius: 8px;
   background: #fff;
-  padding: 3px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 6px;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
@@ -47,4 +51,29 @@ body { margin: 0; }
 .field { display: block; max-width: 100%; max-height: 100%; width: auto; height: 100%; border: 1px solid #d8e2d5; border-radius: 15px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@media (max-width: 540px) { .logo { display: none; } }
+.mock-home { max-width: 968px; margin: auto; padding: 16px; }
+.home-brand { display: flex; align-items: center; gap: 9px; font-size: 24px; letter-spacing: -1px; margin-bottom: 12px; }
+.home-brand i { width: 11px; height: 11px; background: #267c72; border-radius: 50%; box-shadow: 0 0 0 4px #e2ebe3; }
+.home-columns { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 360px); justify-content: center; gap: 40px; }
+.home-kicker { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.7px; color: #6b776e; }
+.home-setting-label, .home-row { display: flex; justify-content: space-between; align-items: center; font-weight: 650; }
+.home-setting-label { margin: 12px 0 6px; }
+.home-segments, .home-options-list { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.home-segments { padding: 3px; border: 1px solid #dce2d8; border-radius: 12px; background: #edf0e9; }
+.home-segments > * { flex: 1; text-align: center; padding: 6px; }
+.home-segments b { border-radius: 8px; background: white; color: #267c72; }
+.home-range { height: 5px; background: #dce2d8; border-radius: 9px; }
+.home-range i { display: block; width: 70%; height: 100%; background: #267c72; border-radius: inherit; }
+.field-options { margin: 16px 0 7px; }
+.home-options-list span { padding: 6px 9px; border: 1px solid #dce2d8; border-radius: 20px; }
+.home-row { min-height: 39px; border-bottom: 1px solid #dce2d8; font-size: 13px; }
+.home-row span { color: #6b776e; font-size: 11px; font-weight: 400; }
+.history-context, .reroll-context { padding-inline: 14px; font-size: 13px; font-weight: 650; }
+.reroll-context { display: flex; align-items: center; min-height: 44px; border: 1px solid #267c72; border-radius: 99px; color: #267c72; }
+.play-mock { flex: 1; }
+.home-field-preview .field { width: 100%; height: auto; max-height: 360px; margin: 5px 0 0; }
+
+@media (max-width: 650px) {
+  .home-columns { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .logo { display: none; }
+}

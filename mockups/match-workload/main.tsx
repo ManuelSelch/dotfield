@@ -2,7 +2,7 @@ import '@mantine/core/styles.css';
 import './styles.css';
 import '../dev-toolbar/embed.css';
 
-import { ActionIcon, createTheme, Group, MantineProvider } from '@mantine/core';
+import { ActionIcon, Button, createTheme, Group, MantineProvider } from '@mantine/core';
 import { IconHome, IconListDetails, IconPlayerPause, IconPlayerPlay, IconRefresh } from '@tabler/icons-react';
 import { Agentation } from 'agentation';
 import { useEffect, useState } from 'react';
@@ -58,7 +58,7 @@ const rates = [
 ] as const;
 
 function WorkloadReadout({ warming, paused }: { warming: boolean; paused: boolean }) {
-  const status = paused ? 'Paused' : warming ? 'Collecting' : null;
+  const status = paused ? 'Paused' : null;
   return (
     <section className="workload" aria-label="Match workload" data-element="Match workload readout">
       <dl className="rates">
@@ -74,25 +74,78 @@ function WorkloadReadout({ warming, paused }: { warming: boolean; paused: boolea
   );
 }
 
+function HomeSetup({ enabled, onToggle, onPlay }: { enabled: boolean; onToggle: () => void; onPlay: () => void }) {
+  return (
+    <main className="mock-home" aria-label="Match setup mockup">
+      <strong className="home-brand"><i />dotfield</strong>
+      <div className="home-columns">
+        <section className="home-options" aria-label="Match setup">
+          <div className="home-kicker">Your match</div>
+          <div className="home-setting-label">Layout</div>
+          <div className="home-segments"><b>Frontier</b><span>Courtyard</span><span>Open field</span></div>
+          <div className="home-setting-label">Cities <span>24</span></div>
+          <div className="home-range" aria-hidden="true"><i /></div>
+          <div className="home-setting-label">Enemies</div>
+          <div className="home-segments"><span>1</span><span>2</span><b>3</b><span>4</span></div>
+          <div className="home-kicker field-options">On the field</div>
+          <div className="home-options-list"><span>Mountains</span><span>River &amp; bridges</span><span>Slow Zone</span><span>Factory</span><span>Relay</span></div>
+          <div className="home-row">Your upgrades <span>None enabled　+</span></div>
+          <div className="home-row">Enemy settings <span>+</span></div>
+          <Group gap={6} wrap="nowrap" className="home-secondary">
+            <span className="history-context" aria-hidden="true">History</span>
+            <Button
+              variant={enabled ? 'light' : 'subtle'}
+              color={enabled ? '#267c72' : '#53645a'}
+              mih={44}
+              aria-pressed={enabled}
+              onClick={onToggle}
+              data-element="Home workload toggle"
+            >
+              Workload
+            </Button>
+          </Group>
+          <Group gap={8} wrap="nowrap">
+            <span className="reroll-context" aria-hidden="true">↻ Reroll</span>
+            <Button className="play-mock" color="#267c72" radius="xl" mih={44} onClick={onPlay}>Play ↗</Button>
+          </Group>
+        </section>
+        <section aria-label="Map preview" className="home-field-preview">
+          <div className="home-kicker">Preview</div>
+          <Battlefield />
+        </section>
+      </div>
+    </main>
+  );
+}
+
 function MatchWorkloadMockup() {
-  const state = params.get('state');
+  const state = params.get('state') ?? 'home';
+  const [playing, setPlaying] = useState(state !== 'home');
+  const [enabled, setEnabled] = useState(state !== 'home' && state !== 'off');
   const [paused, setPaused] = useState(state === 'paused');
   const [warming, setWarming] = useState(state === 'warming');
   useEffect(() => {
-    if (!warming || paused) return;
+    if (!playing || !enabled || !warming || paused) return;
     const timer = window.setTimeout(() => setWarming(false), 10_000);
     return () => window.clearTimeout(timer);
-  }, [warming, paused]);
+  }, [enabled, playing, warming, paused]);
+
+  function startMatch() {
+    setWarming(true);
+    setPaused(false);
+    setPlaying(true);
+  }
+  if (!playing) return <HomeSetup enabled={enabled} onToggle={() => setEnabled(!enabled)} onPlay={startMatch} />;
 
   return (
     <main className="match" aria-label="Match workload mockup">
       <header className="match-header">
         <Group gap={4} wrap="nowrap" className="navigation">
           <strong className="logo"><i />dotfield</strong>
-          <ActionIcon size={28} radius="xl" color="#303030" aria-label="Restart mock match" onClick={() => { setWarming(true); setPaused(false); }}><IconRefresh size={18} /></ActionIcon>
-          <span className="mock-icon" aria-hidden="true"><IconHome size={18} /></span>
+          <ActionIcon size={28} radius="xl" color="#303030" aria-label="Restart mock match" onClick={startMatch}><IconRefresh size={18} /></ActionIcon>
+          <ActionIcon size={28} radius="xl" color="#303030" aria-label="Home" onClick={() => setPlaying(false)}><IconHome size={18} /></ActionIcon>
         </Group>
-        {state !== 'off' && <WorkloadReadout warming={warming} paused={paused} />}
+        {enabled && <WorkloadReadout warming={warming} paused={paused} />}
         <Group gap={1} wrap="nowrap" className="session-controls">
           <span className="mock-icon" aria-hidden="true"><IconListDetails size={18} /></span>
           <ActionIcon size={28} radius="xl" color="#303030" aria-label={paused ? 'Resume' : 'Pause'} onClick={() => setPaused(!paused)}>

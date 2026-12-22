@@ -16,11 +16,12 @@ export type MockupPage = {
 // Register pages here; the toolbar derives its controls and preview URL from this list.
 export const mockupPages: MockupPage[] = [
   {
-    id: 'match-workload', label: 'Match workload', path: '/match-workload/', revision: '2', status: 'approved', approvedVariant: 'header',
+    id: 'match-workload', label: 'Match workload', path: '/match-workload/', revision: '3', status: 'approved', approvedVariant: 'header',
     variants: [{ value: 'header', label: 'Header readout' }],
     states: [
+      { value: 'home', label: 'Home' },
       { value: 'busy', label: 'Busy match' },
-      { value: 'warming', label: 'Collecting samples' },
+      { value: 'warming', label: 'First 10 seconds' },
       { value: 'paused', label: 'Paused match' },
       { value: 'off', label: 'Diagnostics off' },
     ],

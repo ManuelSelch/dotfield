@@ -7,10 +7,33 @@ export class WorkloadDriver {
     return this.page.getByRole('region', { name: 'Match workload' });
   }
 
-  async play({ diagnostics }: { diagnostics: boolean }) {
+  private get toggle() {
+    return this.page.getByRole('button', { name: 'Workload', exact: true });
+  }
+
+  async openHome() {
     await this.page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await this.page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
-    await this.page.goto(diagnostics ? '/?workload=1' : '/');
+    await this.page.goto('/');
+  }
+
+  async toggleWorkload() {
+    await this.toggle.tap();
+  }
+
+  async shouldHaveWorkloadSelected(selected: boolean) {
+    await expect(this.toggle).toHaveAttribute('aria-pressed', String(selected));
+  }
+
+  async reloadHome() {
+    await this.page.reload();
+  }
+
+  async returnHome() {
+    await this.page.getByRole('button', { name: 'Home', exact: true }).tap();
+  }
+
+  async play() {
     await this.page.getByRole('button', { name: 'Play', exact: true }).tap();
     await expect(this.page.getByRole('img', { name: 'Territory board' })).toBeVisible();
   }
@@ -27,9 +50,9 @@ export class WorkloadDriver {
     await this.page.clock.runFor(10_100);
   }
 
-  async shouldBeCollecting() {
-    await expect(this.readout.getByText('Collecting', { exact: true })).toBeVisible();
+  async shouldShowDashesWithoutCaption() {
     await expect(this.readout.getByText('—', { exact: true })).toHaveCount(3);
+    await expect(this.readout.getByText('Collecting', { exact: true })).toHaveCount(0);
   }
 
   async shouldFitBetweenControls() {
