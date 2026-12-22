@@ -44,6 +44,7 @@ function prioritizedPairs(
   sources: readonly TerritoryState[],
   config: AiConfig,
   factionId: string,
+  targetId?: string,
 ) {
   const main = state.aiPlans?.[factionId]?.main;
   const activePlan = main && main.phase !== 'finish' && main.phase !== 'cancel' ? main : null;
@@ -52,9 +53,12 @@ function prioritizedPairs(
       .filter((city) => incomingThreat(state, city.id, factionId))
       .map((city) => city.id),
   );
+  const targets = state.territories.flatMap((city, index) =>
+    !targetId || city.id === targetId ? [{ city, index }] : [],
+  );
   return sources
     .flatMap((source) =>
-      state.territories.map((target, targetIndex) => {
+      targets.map(({ city: target, index: targetIndex }) => {
         const index = state.territories.indexOf(source) * state.territories.length + targetIndex;
         const rank =
           threatened.has(source.id) || (target.owner === factionId && threatened.has(target.id))
@@ -90,6 +94,7 @@ export function chooseOrder(
   trace?: AiDecisionTraceCollector,
   baselines: BaselineForecasts = new Map(),
   budget?: DecisionWindow,
+  objective?: { readonly targetId: string; readonly excludedSourceId?: string },
 ): AiOrder | null {
   if (state.roundStatus !== 'playing') {
     trace?.block('round-not-playing', 'decision');
@@ -100,9 +105,11 @@ export function chooseOrder(
   const distances = frontlineDistances(state, factionId);
   const minimumMultiplier = minimumTravelMultiplier(state);
   // Multi-wave Relay rescue gets its own chance before ordinary pair enumeration.
-  const recapture = chooseRelayRecapture(state, config, factionId, distances, budget?.portion(0.2));
+  const recapture = objective
+    ? null
+    : chooseRelayRecapture(state, config, factionId, distances, budget?.portion(0.2));
   const sources = state.territories.filter((source) => {
-    if (source.owner !== factionId) return false;
+    if (source.owner !== factionId || source.id === objective?.excludedSourceId) return false;
     const units = availableUnits(state, source.id) - 1;
     if (units < config.minDispatchUnits) {
       trace?.block('below-dispatch-minimum', 'source', { cityId: source.id });
@@ -114,7 +121,13 @@ export function chooseOrder(
     }
     return true;
   });
-  for (const { source, target, index } of prioritizedPairs(state, sources, config, factionId)) {
+  for (const { source, target, index } of prioritizedPairs(
+    state,
+    sources,
+    config,
+    factionId,
+    objective?.targetId,
+  )) {
     if (budget?.expired()) break;
     const units = availableUnits(state, source.id) - 1;
     const routeBlock = groundOrderBlockReason(state, source, target, factionId);
@@ -275,6 +288,7 @@ export function chooseOrder(
   }
   if (recapture) trace?.consider({ ...recapture, type: 'ground' }, recapture.score);
   else if (
+    !objective &&
     state.relay &&
     state.elapsedMs >= state.relay.activateAtMs &&
     state.territories.some(

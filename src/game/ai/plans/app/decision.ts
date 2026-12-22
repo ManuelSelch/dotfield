@@ -12,6 +12,7 @@ import {
   type PlanKind,
 } from '@/game/ai/plans/domain/types';
 import { isFactionPlans } from '@/game/ai/plans/domain/validation';
+import type { AiOrder } from '@/game/ai/score';
 import type { SimulationState } from '@/game/types';
 
 export function previousFactionPlans(state: SimulationState, factionId: string): FactionPlans {
@@ -146,6 +147,7 @@ export function decidePlans(
   decisionIntervalMs: number,
   candidatesComplete = true,
   counterArtillery = false,
+  siegeAttack?: AiOrder,
 ): { action: AiAction | null; plans: FactionPlans } {
   const previous = previousFactionPlans(state, factionId);
   if (
@@ -156,6 +158,17 @@ export function decidePlans(
     return { action: null, plans: previous };
   let main = advancePlan(previous.main, state, factionId);
   let counterattack = advancePlan(previous.counterattack, state, factionId);
+  if (!emergency && !main && !counterattack && siegeAttack && tactical?.type === 'convert') {
+    main = createPlan(
+      state,
+      'capture-hold',
+      siegeAttack.targetId,
+      siegeAttack.sourceId,
+      [siegeAttack.sourceId],
+      factionId,
+    );
+    return { action: tactical, plans: { main, counterattack } };
+  }
   let preparationVerified = false;
   const cityIndex = new Map(state.territories.map((city, index) => [city.id, index]));
   const actionIndex = (action: AiAction) =>

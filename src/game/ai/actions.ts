@@ -21,8 +21,9 @@ import {
   SIMULATION_STEP_MS,
   WATCHTOWER_RANGE,
 } from '@/game/settings';
-import type { CityType, FactionId, SimulationState } from '@/game/types';
+import type { CityType, FactionId, SimulationState, TerritoryState } from '@/game/types';
 
+import { chooseArtillerySiege, type ArtillerySiege } from './artillery-siege';
 import { chooseAssembly, type AssemblyConstraint, type AssemblyPreparation } from './assembly';
 import {
   createBudget,
@@ -210,6 +211,18 @@ function distanceToTransfer(
   );
 }
 
+function canSpareProducer(owned: readonly TerritoryState[], producers: readonly TerritoryState[]) {
+  return producers.length >= 3 && owned.length - producers.length < Math.floor(owned.length / 3);
+}
+
+function conversionSiteBlock(state: SimulationState, city: TerritoryState, factionId: string) {
+  if (city.id === state.homeCityIds?.[factionId]) return 'city-is-home';
+  if (incomingThreat(state, city.id, factionId)) return 'city-threatened';
+  if (state.transfers.some((t) => t.sourceId === city.id || t.targetId === city.id))
+    return 'city-has-pending-order';
+  return null;
+}
+
 function chooseConversion(
   state: SimulationState,
   config: AiConfig,
@@ -225,7 +238,7 @@ function chooseConversion(
   const producers = owned.filter((c) => cityType(c) === 'production');
   // Keep at least two producers and at least two thirds of the economy intact.
   // Only assign roles to Production, never switch an assigned role back/forth.
-  if (producers.length < 3 || owned.length - producers.length >= Math.floor(owned.length / 3)) {
+  if (!canSpareProducer(owned, producers)) {
     trace?.block('conversion-economy-guard', 'decision');
     return null;
   }
@@ -254,16 +267,9 @@ function chooseConversion(
   for (const city of producers) {
     if (budget?.expired()) break;
     if (reserved.has(city.id)) continue;
-    if (city.id === state.homeCityIds?.[factionId]) {
-      trace?.block('city-is-home', 'conversion', { cityId: city.id });
-      continue;
-    }
-    if (incomingThreat(state, city.id, factionId)) {
-      trace?.block('city-threatened', 'conversion', { cityId: city.id });
-      continue;
-    }
-    if (state.transfers.some((t) => t.sourceId === city.id || t.targetId === city.id)) {
-      trace?.block('city-has-pending-order', 'conversion', { cityId: city.id });
+    const blocked = conversionSiteBlock(state, city, factionId);
+    if (blocked) {
+      trace?.block(blocked, 'conversion', { cityId: city.id });
       continue;
     }
     const economicCost = getTerritoryGrowthRate(state, city) * 5;
@@ -460,6 +466,7 @@ function selectAction(
   priority: number;
   priorityOverride: boolean;
   counterArtillery?: boolean;
+  siege?: ArtillerySiege;
 } {
   if (
     state.roundStatus !== 'playing' ||
@@ -480,8 +487,11 @@ function selectAction(
       )
       .map((city) => city.id),
   );
-  // Retain evaluated captures for the reactive policy even through the pure API.
-  if (bombardingGuns.size && !trace) trace = new AiDecisionTraceCollector();
+  const mayBuildSiege = !Object.values(previousFactionPlans(state, factionId)).some(
+    (plan) => plan && !terminalPlan(plan),
+  );
+  // Retain evaluated alternatives for artillery policies even through the pure API.
+  if ((bombardingGuns.size || mayBuildSiege) && !trace) trace = new AiDecisionTraceCollector();
   const baselines: BaselineForecasts = new Map();
   const direct = chooseOrder(state, config, factionId, trace, baselines, budget.portion(0.5));
   const assembly = budget.expired()
@@ -560,19 +570,20 @@ function selectAction(
     .sort((a, b) => b.score - a.score || orderIndex(a) - orderIndex(b));
   // Counterbattery must not hide an evaluated airborne rescue or active Relay
   // recapture, even when another flight has a higher ordinary tactical score.
-  const urgentFlight = bombardingGuns.size
-    ? evaluatedOrders?.find(
-        (action) =>
-          action.type === 'airlift' &&
-          (incomingThreat(state, action.sourceId, factionId) ||
-            (action.kind === 'reinforce' && incomingThreat(state, action.targetId, factionId)) ||
-            (action.kind === 'attack' &&
-              state.relay &&
-              state.elapsedMs >= state.relay.activateAtMs &&
-              action.targetId === state.relay.cityId)),
-      )
-    : undefined;
-  if (urgentFlight)
+  const urgentFlight =
+    bombardingGuns.size || mayBuildSiege
+      ? evaluatedOrders?.find(
+          (action) =>
+            action.type === 'airlift' &&
+            (incomingThreat(state, action.sourceId, factionId) ||
+              (action.kind === 'reinforce' && incomingThreat(state, action.targetId, factionId)) ||
+              (action.kind === 'attack' &&
+                state.relay &&
+                state.elapsedMs >= state.relay.activateAtMs &&
+                action.targetId === state.relay.cityId)),
+        )
+      : undefined;
+  if (urgentFlight && bombardingGuns.size)
     return { action: urgentFlight, priority: urgentFlight.score, priorityOverride: true };
   const gunCapture = evaluatedOrders?.find(
     (action) => action.kind === 'attack' && bombardingGuns.has(action.targetId),
@@ -600,6 +611,31 @@ function selectAction(
       priorityOverride: false,
       counterArtillery: true,
     };
+  const offensiveOrder = evaluatedOrders?.find((action) => action.kind !== 'reinforce');
+  if (mayBuildSiege && !urgentFlight && offensiveOrder?.kind === 'expand' && !budget.expired()) {
+    const owned = state.territories.filter((city) => city.owner === factionId);
+    const producers = owned.filter((city) => cityType(city) === 'production');
+    const siege = canSpareProducer(owned, producers)
+      ? chooseArtillerySiege(
+          state,
+          config,
+          factionId,
+          producers.filter((city) => !conversionSiteBlock(state, city, factionId)),
+          baselines,
+          budget.portion(0.5),
+        )
+      : undefined;
+    if (siege) {
+      const action = {
+        type: 'convert',
+        cityType: 'artillery',
+        cityId: siege.siteId,
+        score: siege.attack.score,
+      } as const;
+      trace?.consider(action);
+      return { action, priority: action.score, priorityOverride: false, siege };
+    }
+  }
   const conversion = budget.expired()
     ? null
     : chooseConversion(
@@ -702,6 +738,7 @@ export function choosePlannedActionWithTrace(
     config.decisionIntervalMs,
     !budget.truncated(),
     tactical.counterArtillery === true,
+    tactical.siege?.attack,
   );
   if (budget.expired() || budget.truncated()) trace.block('decision-budget', 'decision');
   return {
